@@ -1,0 +1,30 @@
+# Q1. Which measurements of a turbine part are available for a turbine on an alarm day?
+# Example: gearbox measurements of Kelmarsh 6 on 2021-02-05.
+# Path (3 relationships): Component <-km:measuresOn- Signal <-sosa:observedProperty- Observation
+#                         -sosa:hasFeatureOfInterest-> Turbine
+PREFIX km:      <https://github.com/y2947392676/kelmarsh-wind-farm-kg/ontology#>
+PREFIX sosa:    <http://www.w3.org/ns/sosa/>
+PREFIX prov:    <http://www.w3.org/ns/prov#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX rdfs:    <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?turbine ?time ?signal ?value ?unit ?component ?source_file ?source_line
+WHERE {
+  VALUES (?turbineId ?day ?componentId) { ("turbine:Kelmarsh_6" "2021-02-05" "component:gearbox") }  # parameters
+  ?t dcterms:identifier ?turbineId ;
+     rdfs:label ?turbine .
+  ?c dcterms:identifier ?componentId .
+  ?s km:measuresOn ?c ;
+     rdfs:label ?signal ;
+     km:unit ?unit .
+  ?o sosa:hasFeatureOfInterest ?t ;
+     sosa:observedProperty ?s ;
+     sosa:resultTime ?time ;
+     sosa:hasSimpleResult ?value ;
+     prov:wasDerivedFrom ?row .
+  ?row km:sourceFile ?source_file ;
+       km:sourceLine ?source_line .
+  FILTER(STRSTARTS(STR(?time), ?day))
+  BIND(STRAFTER(?componentId, "component:") AS ?component)
+}
+ORDER BY ?signal ?time

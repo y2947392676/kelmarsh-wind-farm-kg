@@ -11,6 +11,9 @@ measurements were recorded around an alarm and on which part of the turbine they
 | Task 1 report (English / Chinese / side by side) | `TASK1_REPORT.pdf`, `TASK1_REPORT_ZH.md`, `TASK1_REPORT_EN_ZH.pdf` |
 | Code | `build.py`, `checks.py`, `queries.py` (+ `kg_common.py`) |
 | Saved graph, checks, query results | `output/` |
+| RDF version: ontology, SHACL shapes, SPARQL queries (section 4) | `rdf/`, `export_rdf.py`, `validate_shacl.py`, `sparql_queries.py`, `output/rdf/` |
+| Tests | `tests/` (`python -m pytest -q`) |
+| Report and manual-check tools (not needed to rebuild the graph) | `tools/` |
 | Web front end for this graph (pages, query forms, evidence panel) | separate repository [kelmarsh-kg-web](https://github.com/y2947392676/kelmarsh-kg-web) |
 
 ## Quick start (no raw data needed)
@@ -25,6 +28,7 @@ git clone https://github.com/y2947392676/kelmarsh-wind-farm-kg.git
 cd kelmarsh-wind-farm-kg
 pip install -r requirements.txt
 python queries.py
+python sparql_queries.py   # the same questions in SPARQL over the RDF version (section 4)
 ```
 
 On Windows, run these commands in PowerShell, cmd or the Anaconda Prompt.
@@ -34,6 +38,7 @@ On Windows, run these commands in PowerShell, cmd or the Anaconda Prompt.
 | Task | Without raw data | With raw data (section 1) |
 |---|---|---|
 | `python queries.py` (Q1–Q3, also with other parameters) | yes | yes |
+| RDF version: `export_rdf.py`, `sparql_queries.py`, `validate_shacl.py`, `pytest` | yes | yes |
 | Saved graph, checks and query results in `output/` | yes (already in the repository) | yes |
 | Web front end ([kelmarsh-kg-web](https://github.com/y2947392676/kelmarsh-kg-web)) | yes, except the source-line panel | yes |
 | `python build.py` (rebuild the graph from the source files) | no | yes |
@@ -77,6 +82,10 @@ pip install -r requirements.txt
 python build.py     # ~20 s; writes output/graph_task1.pkl, nodes.csv.gz, edges.csv.gz, build_log/
 python checks.py    # integrity checks, statistics, rebuild test, 50-fact source sample
 python queries.py   # Q1-Q3, saved to output/results/
+python export_rdf.py --verify   # RDF version (~30 s) + check that RDF -> graph gives the same graph
+python validate_shacl.py        # SHACL validation of the whole RDF graph (~4 min)
+python sparql_queries.py        # Q1-Q3 in SPARQL, saved to output/results/sparql/, compared with queries.py
+python -m pytest -q             # tests (~30 s)
 ```
 
 Single queries with other parameters:
@@ -121,7 +130,62 @@ sensor is physically mounted.
 **Ambiguous names.** "Generator bearing", "Rotor bearing" and the alarm text "gear bearing 1"
 (code 1700) are separate entities; no Task 1 signal is linked to a gear bearing.
 
-## 4. Scope and handling of data problems
+## 4. RDF version (W3C standards)
+
+The graph is built with NetworkX (`build.py`) and also published as RDF, so that it can be
+validated, queried and opened with standard tools (any SPARQL 1.1 store, e.g. Apache Jena or
+GraphDB, can load `output/rdf/kelmarsh_task1.nt.gz` and `rdf/ontology.ttl`).
+
+| File | Content |
+|---|---|
+| `rdf/ontology.ttl` | Ontology (OWL): 7 classes, relationships, properties, alignment to reused vocabularies |
+| `rdf/shapes.ttl` | SHACL shapes: required properties, datatypes, allowed relationship targets, one source row per node |
+| `rdf/queries/q1.rq`, `q2.rq`, `q2_counts.rq`, `q3.rq` | Q1–Q3 as complete SPARQL queries (example parameters in one `VALUES` line) |
+| `output/rdf/kelmarsh_task1.nt.gz` | The graph as RDF (N-Triples, gzip): 3,001,601 triples, byte-identical on every export |
+| `output/rdf/sample.ttl` | Readable Turtle extract: all nodes except observations, plus the 13 observations of Kelmarsh 6 SCADA line 5102 |
+
+**Reused vocabularies** (W3C recommendations; the ontology states each alignment):
+
+| Vocabulary | Used for |
+|---|---|
+| SOSA/SSN, https://www.w3.org/TR/vocab-ssn/ | Observation = `sosa:Observation` (time `sosa:resultTime`, value `sosa:hasSimpleResult`); Signal = `sosa:ObservableProperty`; OF_SIGNAL = `sosa:observedProperty`; HAS_OBSERVATION = inverse of `sosa:hasFeatureOfInterest`; MEASURES_ON is a sub-property of `ssn:isPropertyOf` |
+| PROV-O, https://www.w3.org/TR/prov-o/ | Every node `prov:wasDerivedFrom` one `km:SourceRow` (`km:sourceFile`, `km:sourceLine`) |
+| SKOS, https://www.w3.org/TR/skos-reference/ | Alarm codes are `skos:Concept`s of one code list; the message is `skos:prefLabel` |
+| Dublin Core Terms | `dcterms:identifier` keeps the graph id, e.g. `code:1050` |
+
+Own terms use the namespace `https://github.com/y2947392676/kelmarsh-wind-farm-kg/ontology#` (`km:`);
+data IRIs are `.../id/<type>/<id>`, e.g. `.../id/event/Kelmarsh_6:L842`.
+
+**Provenance of relationships.** A relationship comes from the same source row as the
+Observation or Event it belongs to (HAS_OBSERVATION and OF_SIGNAL: the SCADA row; HAS_EVENT and
+HAS_CODE: the Status row). `export_rdf.py` stops if any relationship breaks this rule. The 11
+MEASURES_ON links come from the manual table and are reified (`rdf:Statement`) with their own source
+row, `km:evidence "manual"` and `km:justification`. Task 2 will use the same pattern to mark facts
+extracted from text and inferred facts.
+
+**Checks of the RDF version** (results in `output/rdf/export_summary.json`,
+`output/checks/shacl_report.md`, `output/results/sparql/results.md`):
+
+- Lossless: parsing the RDF file again and rebuilding the graph gives the same 414,506 nodes and
+  828,863 edges with the same properties (`export_rdf.py --verify`).
+- SHACL: all 3,001,601 triples validated, 0 violations. Six further SPARQL checks
+  (unique identifiers, reified links, types outside the schema, duplicate observations, events ending
+  before they start): 0 problems.
+- SPARQL vs NetworkX: Q1 (two examples), Q2 (codes 1050 and 1700) and Q3 return identical rows,
+  values and source lines in both implementations.
+- `tests/test_rdf.py` also shows that the checks find errors: a changed value, an unmapped
+  property, a wrong source row, a status outside Stop/Warning and an event without a code are all
+  detected.
+
+Single SPARQL queries with other parameters (`--show-query` prints the query that was run):
+
+```bash
+python sparql_queries.py q1 --turbine 1 --day 2021-01-21 --component generator_bearing
+python sparql_queries.py q2 --code 1700 --show-query
+python sparql_queries.py q3 --turbine 6 --event-start "2021-01-21 08:08:49"
+```
+
+## 5. Scope and handling of data problems
 
 - Events: only `Stop` and `Warning` rows (Informational and Communication rows are counted in
   `output/build_log/rejected_records.csv` and not imported). One event per turbine starts in 2020 (still open
@@ -136,7 +200,7 @@ sensor is physically mounted.
   with different values is logged as a conflict.
 - Invalid records: edges with missing endpoints or disallowed types are rejected and logged.
 
-## 5. Results (from `output/`)
+## 6. Results (from `output/`)
 
 - Graph size: 414,506 nodes and 828,863 edges. Detailed statistics are in `output/checks/check_report.md`.
 - Checks:
@@ -157,7 +221,7 @@ sensor is physically mounted.
     08:33:07 to 08:46:16; Kelmarsh 1 has none.
   - Q3: all 13 channels from 60 min before to 30 min after the Kelmarsh 6 alarm at 2021-02-05 08:33:07.
 
-## 6. Limitations
+## 7. Limitations
 
 - Alarm and sensor readings are related in time only; the data contain no repairs or confirmed root
   causes, and all turbines share one model and owner.
@@ -167,11 +231,12 @@ sensor is physically mounted.
   numeric ids) and the static turbine CSV (aliases such as KWF6 / SEN 93425) are not used in this build.
 - Q1 depends on the manual starter table; automatic Signal→Component linking is Task 2.
 
-## 7. Use of LLMs
+## 8. Use of LLMs
 
 | Tool | Model / version | Date | Role |
 |---|---|---|---|
 | Claude Code (Claude desktop app, Code tab) | Claude Opus 5.5 (`claude-opus-5-5`); app version not recorded | 2026-11-15, 2026-11-16 | Wrote `build.py`, `checks.py`, `queries.py`, `make_figures.py`, `make_pdf.py` and the manual table draft; drafted README and report |
+| Claude Code (Claude desktop app, Code tab) | Claude Opus 5.5 (`claude-opus-5-5`) | 2026-11-30 | Wrote the RDF version (`rdf/`, `kg_rdf.py`, `export_rdf.py`, `validate_shacl.py`, `sparql_queries.py`, `tests/`) and moved the report tools to `tools/`. Checked by the round trip, SHACL and the SPARQL/NetworkX comparison above |
 | ChatGPT / Codex | model and version not recorded | 2026-11-16 | Reviewed the code and report against Task.pdf. Found the `requirements.txt` error, the Q1/Q3 "not loaded" bug and wording problems; these were then fixed |
 
 **Settings.** Default tool settings. No temperature or other sampling parameter was set by the author.

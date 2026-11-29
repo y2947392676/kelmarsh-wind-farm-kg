@@ -1,0 +1,11 @@
+{
+  "triples": 3001601,
+  "source_rows": 32783,
+  "file": "output/rdf/kelmarsh_task1.nt.gz",
+  "nodes": 414506,
+  "edges": 828863,
+  "sample_ttl": "output/rdf/sample.ttl",
+  "sample_triples": 7876,
+  "ontology": "rdf/ontology.ttl",
+  "round_trip_identical": true
+}

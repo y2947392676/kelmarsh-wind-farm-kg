@@ -1,0 +1,106 @@
+# SHACL shapes for the Task 1 graph (W3C Shapes Constraint Language, https://www.w3.org/TR/shacl/).
+# They state the Task 1 checks in a standard form:
+#   - required properties and their datatypes (sh:minCount / sh:maxCount / sh:datatype)
+#   - every relationship connects existing nodes of the allowed types (sh:class)
+#   - every node and every manual relationship has exactly one source row (prov:wasDerivedFrom)
+#   - identifiers follow the id scheme (sh:pattern)
+# Run: python validate_shacl.py
+
+@prefix sh:      <http://www.w3.org/ns/shacl#> .
+@prefix km:      <https://github.com/y2947392676/kelmarsh-wind-farm-kg/ontology#> .
+@prefix kms:     <https://github.com/y2947392676/kelmarsh-wind-farm-kg/shapes#> .
+@prefix sosa:    <http://www.w3.org/ns/sosa/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+
+# ---------------------------------------------------------------- reusable property shapes
+kms:derivedFromOneRow
+    sh:path prov:wasDerivedFrom ;
+    sh:minCount 1 ; sh:maxCount 1 ;
+    sh:class km:SourceRow ;
+    sh:message "Each node has exactly one source row (file + line)." .
+
+kms:oneLabel
+    sh:path rdfs:label ;
+    sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string .
+
+# ---------------------------------------------------------------- node shapes
+kms:TurbineShape a sh:NodeShape ;
+    sh:targetClass km:Turbine ;
+    sh:property kms:derivedFromOneRow , kms:oneLabel ;
+    sh:property [ sh:path dcterms:identifier ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^turbine:Kelmarsh_[0-9]+$" ] ;
+    sh:property [ sh:path km:model ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path km:hasEvent ; sh:class km:Event ;
+                  sh:message "HAS_EVENT must point to an existing Event." ] .
+
+kms:SignalShape a sh:NodeShape ;
+    sh:targetClass km:Signal ;
+    sh:property kms:derivedFromOneRow , kms:oneLabel ;
+    sh:property [ sh:path dcterms:identifier ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^signal:[a-z0-9_]+$" ] ;
+    sh:property [ sh:path km:unit ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path km:scadaColumn ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path km:columnIndex ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:nonNegativeInteger ] ;
+    sh:property [ sh:path km:measuresOn ; sh:maxCount 1 ; sh:class km:Component ;
+                  sh:message "MEASURES_ON must point to one existing Component." ] .
+
+kms:ComponentShape a sh:NodeShape ;
+    sh:targetClass km:Component ;
+    sh:property kms:derivedFromOneRow , kms:oneLabel ;
+    sh:property [ sh:path dcterms:identifier ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^component:[a-z0-9_]+$" ] .
+
+kms:EventCodeShape a sh:NodeShape ;
+    sh:targetClass km:EventCode ;
+    sh:property kms:derivedFromOneRow ;
+    sh:property [ sh:path dcterms:identifier ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^code:[0-9]+$" ] ;
+    sh:property [ sh:path km:code ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ] ;
+    sh:property [ sh:path skos:prefLabel ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+                  sh:message "Each code has exactly one message text." ] ;
+    sh:property [ sh:path skos:inScheme ; sh:hasValue km:StatusCodeScheme ] .
+
+kms:EventShape a sh:NodeShape ;
+    sh:targetClass km:Event ;
+    sh:property kms:derivedFromOneRow ;
+    sh:property [ sh:path dcterms:identifier ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^event:Kelmarsh_[0-9]+:L[0-9]+$" ] ;
+    sh:property [ sh:path km:start ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ] ;
+    sh:property [ sh:path km:end ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ] ;
+    sh:property [ sh:path km:duration ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9]+:[0-5][0-9]:[0-5][0-9]$" ] ;
+    sh:property [ sh:path km:status ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "Stop" "Warning" ) ;
+                  sh:message "Only Stop and Warning events are in scope." ] ;
+    sh:property [ sh:path km:startsInScope ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:boolean ] ;
+    sh:property [ sh:path km:hasCode ; sh:minCount 1 ; sh:maxCount 1 ; sh:class km:EventCode ;
+                  sh:message "Each event has exactly one existing EventCode (HAS_CODE)." ] ;
+    sh:property [ sh:path [ sh:inversePath km:hasEvent ] ; sh:minCount 1 ; sh:maxCount 1 ; sh:class km:Turbine ;
+                  sh:message "Each event belongs to exactly one existing Turbine (HAS_EVENT)." ] .
+
+kms:ObservationShape a sh:NodeShape ;
+    sh:targetClass km:Observation ;
+    sh:property kms:derivedFromOneRow ;
+    sh:property [ sh:path dcterms:identifier ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:pattern "^obs:Kelmarsh_[0-9]+:[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}:[a-z0-9_]+$" ] ;
+    sh:property [ sh:path sosa:resultTime ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ] ;
+    sh:property [ sh:path sosa:hasSimpleResult ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:double ;
+                  sh:message "Each observation has exactly one numeric value (missing values are not imported)." ] ;
+    sh:property [ sh:path sosa:observedProperty ; sh:minCount 1 ; sh:maxCount 1 ; sh:class km:Signal ;
+                  sh:message "Each observation has exactly one existing Signal (OF_SIGNAL)." ] ;
+    sh:property [ sh:path sosa:hasFeatureOfInterest ; sh:minCount 1 ; sh:maxCount 1 ; sh:class km:Turbine ;
+                  sh:message "Each observation belongs to exactly one existing Turbine (HAS_OBSERVATION)." ] .
+
+kms:SourceRowShape a sh:NodeShape ;
+    sh:targetClass km:SourceRow ;
+    sh:property [ sh:path km:sourceFile ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path km:sourceLine ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:positiveInteger ] .
+
+# A manual MEASURES_ON link, reified so that it can carry its own source row and justification.
+kms:MeasuresOnLinkShape a sh:NodeShape ;
+    sh:targetClass rdf:Statement ;
+    sh:property kms:derivedFromOneRow ;
+    sh:property [ sh:path rdf:subject ; sh:minCount 1 ; sh:maxCount 1 ; sh:class km:Signal ] ;
+    sh:property [ sh:path rdf:predicate ; sh:minCount 1 ; sh:maxCount 1 ; sh:hasValue km:measuresOn ] ;
+    sh:property [ sh:path rdf:object ; sh:minCount 1 ; sh:maxCount 1 ; sh:class km:Component ] ;
+    sh:property [ sh:path km:evidence ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "manual" ) ] ;
+    sh:property [ sh:path km:justification ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+                  sh:message "Each manual link states its justification." ] .

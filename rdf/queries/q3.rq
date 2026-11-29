@@ -1,0 +1,36 @@
+# Q3. What did the sensors record near a selected alarm?
+# Example: the Kelmarsh 6 alarm that starts at 2021-02-05 08:33:07 UTC, from 60 minutes before
+# to 30 minutes after its start, all 13 selected signals (long format: one row per value).
+# Path: Turbine -km:hasEvent-> Event (start time)
+#       Turbine <-sosa:hasFeatureOfInterest- Observation -sosa:observedProperty-> Signal
+# The window is a time association only, not a cause.
+PREFIX km:      <https://github.com/y2947392676/kelmarsh-wind-farm-kg/ontology#>
+PREFIX sosa:    <http://www.w3.org/ns/sosa/>
+PREFIX prov:    <http://www.w3.org/ns/prov#>
+PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX rdfs:    <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX xsd:     <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?time ?signal ?unit ?value ?source_line ?event_id ?status ?code ?message ?event_line
+WHERE {
+  VALUES (?turbineId ?eventStart ?before ?after) { ("turbine:Kelmarsh_6" "2021-02-05T08:33:07Z"^^xsd:dateTime "PT60M"^^xsd:dayTimeDuration "PT30M"^^xsd:dayTimeDuration) }  # parameters
+  ?t dcterms:identifier ?turbineId ;
+     km:hasEvent ?e .
+  ?e km:start ?eventStart ;
+     dcterms:identifier ?event_id ;
+     km:status ?status ;
+     km:hasCode ?c ;
+     prov:wasDerivedFrom/km:sourceLine ?event_line .
+  ?c km:code ?code ;
+     skos:prefLabel ?message .
+  ?o sosa:hasFeatureOfInterest ?t ;
+     sosa:resultTime ?time ;
+     sosa:observedProperty ?s ;
+     sosa:hasSimpleResult ?value ;
+     prov:wasDerivedFrom/km:sourceLine ?source_line .
+  ?s rdfs:label ?signal ;
+     km:unit ?unit .
+  FILTER(?time >= ?eventStart - ?before && ?time <= ?eventStart + ?after)
+}
+ORDER BY ?time ?signal

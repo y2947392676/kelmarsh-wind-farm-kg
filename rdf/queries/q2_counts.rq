@@ -1,0 +1,17 @@
+# Q2 (summary). How many events with a given code did each turbine report? Turbines without
+# such an event are listed with 0, so "no event" is an answer, not a missing row.
+PREFIX km:   <https://github.com/y2947392676/kelmarsh-wind-farm-kg/ontology#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?turbine (COUNT(?e) AS ?events)
+WHERE {
+  VALUES (?code) { (1050) }  # parameters
+  ?t a km:Turbine ;
+     rdfs:label ?turbine .
+  OPTIONAL {
+    ?t km:hasEvent ?e .
+    ?e km:hasCode/km:code ?code .
+  }
+}
+GROUP BY ?turbine
+ORDER BY ?turbine

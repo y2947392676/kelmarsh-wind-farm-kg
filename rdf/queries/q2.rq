@@ -1,0 +1,28 @@
+# Q2. When did each turbine report a given alarm code?
+# Example: code 1050 ("Drivetrain oscillations").
+# Path (2 relationships): Turbine -km:hasEvent-> Event -km:hasCode-> EventCode
+PREFIX km:      <https://github.com/y2947392676/kelmarsh-wind-farm-kg/ontology#>
+PREFIX prov:    <http://www.w3.org/ns/prov#>
+PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX rdfs:    <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?turbine ?event_id ?status ?start ?end ?duration ?code ?message ?source_file ?source_line
+WHERE {
+  VALUES (?code) { (1050) }  # parameters
+  ?c a km:EventCode ;
+     km:code ?code ;
+     skos:prefLabel ?message .
+  ?e km:hasCode ?c ;
+     dcterms:identifier ?event_id ;
+     km:status ?status ;
+     km:start ?start ;
+     km:end ?end ;
+     km:duration ?duration ;
+     prov:wasDerivedFrom ?row .
+  ?t km:hasEvent ?e ;
+     rdfs:label ?turbine .
+  ?row km:sourceFile ?source_file ;
+       km:sourceLine ?source_line .
+}
+ORDER BY ?turbine ?start

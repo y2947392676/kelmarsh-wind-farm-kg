@@ -1,8 +1,12 @@
 """Figures for the Task 1 report (black and white). Run after build.py and queries.py.
 
-Usage:  python make_figures.py   -> figures/schema.png, figures/q3_window.png
+Usage:  python tools/make_figures.py   -> figures/schema.png, figures/q3_window.png
 """
 import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # kg_common is in the repository root
 
 import matplotlib
 matplotlib.use("Agg")

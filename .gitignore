@@ -12,3 +12,4 @@ TASK1_REPORT_EN_ZH.html
 
 # local QA screenshots
 tmp/
+.pytest_cache/

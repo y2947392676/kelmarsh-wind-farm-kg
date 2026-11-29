@@ -1,0 +1,149 @@
+# Kelmarsh alarm-centred knowledge graph: ontology (Task 1 classes and properties).
+#
+# Reused vocabularies (cited in README, section "RDF version"):
+#   SOSA/SSN  W3C Semantic Sensor Network Ontology, https://www.w3.org/TR/vocab-ssn/
+#             - every 10-minute SCADA value is a sosa:Observation
+#             - a SCADA channel (Signal) is a sosa:ObservableProperty
+#   PROV-O    W3C Provenance Ontology, https://www.w3.org/TR/prov-o/
+#             - every entity is prov:wasDerivedFrom one source row (file + line)
+#   SKOS      W3C Simple Knowledge Organization System, https://www.w3.org/TR/skos-reference/
+#             - the alarm codes form a code list (skos:ConceptScheme)
+#   Dublin Core Terms - dcterms:identifier keeps the Task 1 graph id (e.g. "code:1050")
+#
+# Names in brackets [HAS_EVENT] are the relationship names of the Task 1 report and of the
+# NetworkX graph; this file states which RDF property carries each of them.
+
+@prefix km:      <https://github.com/y2947392676/kelmarsh-wind-farm-kg/ontology#> .
+@prefix sosa:    <http://www.w3.org/ns/sosa/> .
+@prefix ssn:     <http://www.w3.org/ns/ssn/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+
+<https://github.com/y2947392676/kelmarsh-wind-farm-kg/ontology>
+    a owl:Ontology ;
+    rdfs:label "Kelmarsh alarm-centred knowledge graph ontology"@en ;
+    rdfs:comment "Classes and properties for 2021 Stop/Warning alarms, alarm codes and 10-minute SCADA observations of Kelmarsh 1 and Kelmarsh 6 (Kelmarsh wind farm data v4, Zenodo 10.5281/zenodo.16807551, CC BY 4.0)."@en ;
+    owl:versionInfo "task1" ;
+    owl:imports <http://www.w3.org/ns/sosa/> , <http://www.w3.org/ns/prov#> .
+
+# ------------------------------------------------------------------ classes
+
+km:Turbine a owl:Class ;
+    rdfs:subClassOf sosa:FeatureOfInterest , sosa:Platform , prov:Entity ;
+    rdfs:label "Turbine"@en ;
+    rdfs:comment "A wind turbine of the Kelmarsh wind farm. Its 10-minute SCADA observations have it as feature of interest."@en .
+
+km:Signal a owl:Class ;
+    rdfs:subClassOf sosa:ObservableProperty , prov:Entity ;
+    rdfs:label "Signal"@en ;
+    rdfs:comment "A selected SCADA channel (one column of the Turbine_Data files), e.g. gear oil temperature."@en .
+
+km:Component a owl:Class ;
+    rdfs:subClassOf sosa:FeatureOfInterest , prov:Entity ;
+    rdfs:label "Component"@en ;
+    rdfs:comment "A turbine part or subsystem (e.g. gearbox) that a signal measures a quantity of."@en .
+
+km:Observation a owl:Class ;
+    rdfs:subClassOf sosa:Observation , prov:Entity ;
+    rdfs:label "Observation"@en ;
+    rdfs:comment "One 10-minute SCADA value: one turbine, one timestamp, one signal."@en .
+
+km:Event a owl:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Event"@en ;
+    rdfs:comment "One Stop or Warning row of a Status file (an alarm occurrence on one turbine)."@en .
+
+km:EventCode a owl:Class ;
+    rdfs:subClassOf skos:Concept , prov:Entity ;
+    rdfs:label "Event code"@en ;
+    rdfs:comment "An alarm code with its fixed message text, e.g. 1050 'Drivetrain oscillations'."@en .
+
+km:SourceRow a owl:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Source row"@en ;
+    rdfs:comment "One physical line (1-based) of a source file: a Kelmarsh CSV file or the manual starter table."@en .
+
+km:StatusCodeScheme a skos:ConceptScheme ;
+    rdfs:label "Stop/Warning codes found in the 2021 Status files of Kelmarsh 1 and 6"@en .
+
+# ------------------------------------------------------------------ relationships
+
+km:hasEvent a owl:ObjectProperty ;
+    rdfs:label "has event [HAS_EVENT]"@en ;
+    rdfs:domain km:Turbine ; rdfs:range km:Event .
+
+km:hasCode a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "has code [HAS_CODE]"@en ;
+    rdfs:domain km:Event ; rdfs:range km:EventCode .
+
+km:measuresOn a owl:ObjectProperty ;
+    rdfs:subPropertyOf ssn:isPropertyOf ;
+    rdfs:label "measures on [MEASURES_ON]"@en ;
+    rdfs:domain km:Signal ; rdfs:range km:Component ;
+    rdfs:comment "The signal measures a quantity relating to the component. It does not state that a sensor is mounted on that part. Every such link is reified (rdf:Statement) with its manual evidence and justification."@en .
+
+# [OF_SIGNAL]: an observation's signal is given by sosa:observedProperty (reused, not redefined).
+# [HAS_OBSERVATION]: the turbine of an observation is given by sosa:hasFeatureOfInterest
+#                    (observation -> turbine); km:hasObservation names the inverse direction.
+km:hasObservation a owl:ObjectProperty ;
+    owl:inverseOf sosa:hasFeatureOfInterest ;
+    rdfs:label "has observation [HAS_OBSERVATION]"@en ;
+    rdfs:domain km:Turbine ; rdfs:range km:Observation ;
+    rdfs:comment "Not stored: the stored triple is the SOSA direction observation sosa:hasFeatureOfInterest turbine."@en .
+
+# ------------------------------------------------------------------ provenance
+
+km:sourceFile a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain km:SourceRow ; rdfs:range xsd:string ;
+    rdfs:label "source file"@en .
+
+km:sourceLine a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain km:SourceRow ; rdfs:range xsd:positiveInteger ;
+    rdfs:label "source line"@en ;
+    rdfs:comment "1-based physical line number in the source file."@en .
+
+km:evidence a owl:DatatypeProperty ;
+    rdfs:label "evidence"@en ;
+    rdfs:comment "How a relationship was obtained: 'csv_field' (read from a field of the source row) or 'manual' (hand-made starter table row, with a justification). Task 2 adds text-extraction values."@en .
+
+km:justification a owl:DatatypeProperty ;
+    rdfs:range xsd:string ;
+    rdfs:label "justification"@en .
+
+# Provenance rule for relationships. A relationship is derived from the same source row as
+#   - the Observation it starts or ends at (HAS_OBSERVATION, OF_SIGNAL),
+#   - the Event it starts or ends at (HAS_EVENT, HAS_CODE),
+# so prov:wasDerivedFrom of that Observation/Event is also the relationship's source.
+# MEASURES_ON links come from the manual table and are reified with their own row.
+
+# ------------------------------------------------------------------ data properties
+
+km:model a owl:DatatypeProperty ; rdfs:domain km:Turbine ; rdfs:range xsd:string .
+km:greenbyteFileId a owl:DatatypeProperty ; rdfs:domain km:Turbine ; rdfs:range xsd:string .
+km:timeZone a owl:DatatypeProperty ; rdfs:domain km:Turbine ; rdfs:range xsd:string .
+km:propertySourceLines a owl:DatatypeProperty ; rdfs:domain km:Turbine ; rdfs:range xsd:string ;
+    rdfs:comment "Header line of each turbine property, e.g. 'name:3;model:4;time_zone:5'."@en .
+
+km:unit a owl:DatatypeProperty ; rdfs:domain km:Signal ; rdfs:range xsd:string .
+km:scadaColumn a owl:DatatypeProperty ; rdfs:domain km:Signal ; rdfs:range xsd:string .
+km:columnIndex a owl:DatatypeProperty ; rdfs:domain km:Signal ; rdfs:range xsd:nonNegativeInteger .
+
+km:code a owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain km:EventCode ; rdfs:range xsd:integer .
+# the message of a code is its skos:prefLabel
+
+km:start a owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain km:Event ; rdfs:range xsd:dateTime .
+km:end a owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain km:Event ; rdfs:range xsd:dateTime .
+km:duration a owl:DatatypeProperty ; rdfs:domain km:Event ; rdfs:range xsd:string ;
+    rdfs:comment "Duration text as written in the Status file (hh:mm:ss, hours may exceed 24)."@en .
+km:status a owl:DatatypeProperty ; rdfs:domain km:Event ; rdfs:range xsd:string ;
+    rdfs:comment "'Stop' or 'Warning'."@en .
+km:startsInScope a owl:DatatypeProperty ; rdfs:domain km:Event ; rdfs:range xsd:boolean ;
+    rdfs:comment "False for the event that started in 2020 and continued into 2021."@en .
+
+# Observation time and value reuse SOSA: sosa:resultTime (xsd:dateTime, UTC) and
+# sosa:hasSimpleResult (xsd:double, in the unit of the signal).

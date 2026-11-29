@@ -2,6 +2,12 @@
 pandas>=2.2      # tested with 2.3.3
 networkx>=3.3    # tested with 3.5
 tabulate         # Markdown tables in output/results/results.md
-matplotlib       # make_figures.py
-markdown         # make_pdf.py (also needs Microsoft Edge or Google Chrome installed)
-pymupdf    # make_pdf.py: page numbers for the contents
+# RDF version (export_rdf.py, sparql_queries.py, validate_shacl.py)
+rdflib>=7.0      # tested with 7.6.0; Turtle sample and SHACL input
+pyoxigraph>=0.5  # tested with 0.5.13; SPARQL 1.1 store (in memory, no server needed)
+pyshacl>=0.30    # tested with 0.40.2; W3C SHACL validation
+pytest>=8        # tests/ ; tested with 8.4.2
+# Report tools in tools/ only
+matplotlib       # tools/make_figures.py
+markdown         # tools/make_pdf.py (also needs Microsoft Edge or Google Chrome installed)
+pymupdf          # tools/make_pdf.py: page numbers for the contents

@@ -4,7 +4,7 @@ Every paragraph, heading, table, figure and list item of TASK1_REPORT.md is pair
 block at the same position in TASK1_REPORT_ZH.md and printed in one row, so the Chinese text
 starts at the same height as the English text.
 
-Usage:  python make_bilingual_pdf.py   ->  TASK1_REPORT_EN_ZH.pdf
+Usage:  python tools/make_bilingual_pdf.py   ->  TASK1_REPORT_EN_ZH.pdf
 """
 import re
 

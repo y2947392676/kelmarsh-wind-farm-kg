@@ -1,6 +1,6 @@
 """Render TASK1_REPORT.md to TASK1_REPORT.pdf (A4, black and white, 11 pt) via headless Edge/Chrome.
 
-Usage:  python make_pdf.py
+Usage:  python tools/make_pdf.py
 (The side-by-side English | Chinese version is made by make_bilingual_pdf.py.)
 """
 import html
@@ -12,7 +12,7 @@ from pathlib import Path
 import fitz  # PyMuPDF, only to read back page numbers for the contents
 import markdown
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]   # repository root (this script is in tools/)
 SRC, HTML, PDF = ROOT / "TASK1_REPORT.md", ROOT / "TASK1_REPORT.html", ROOT / "TASK1_REPORT.pdf"
 
 # Layout after SPbPU / GOST 7.32 practice: margins 20/15/20/30 mm, justified text with 1 cm
