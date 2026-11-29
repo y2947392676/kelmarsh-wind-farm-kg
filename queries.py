@@ -92,13 +92,23 @@ def q2(G, code=1050):
     return df, note
 
 
-def q3(G, turbine=6, event_start="2021-02-05 08:33:07", before_min=60, after_min=30):
+def q3(G, turbine=6, event_start="2021-02-05 08:33:07", before_min=60, after_min=30, event_id=None):
     """What did the sensors record near a selected alarm?
-    Path: Turbine -HAS_EVENT-> Event (time) ; Turbine -HAS_OBSERVATION-> Observation -OF_SIGNAL-> Signal."""
+    Path: Turbine -HAS_EVENT-> Event (time) ; Turbine -HAS_OBSERVATION-> Observation -OF_SIGNAL-> Signal.
+    The alarm is given by event_id, or by turbine and start time; several alarms can start in the
+    same second, then the first one (lowest source line) is used and the others are named."""
+    if event_id is not None:
+        if event_id not in G or G.nodes[event_id]["type"] != "Event":
+            return pd.DataFrame(), f"Unknown event {event_id}."
+        tid = next(u for u, _, k in G.in_edges(event_id, keys=True) if k == "HAS_EVENT")
+        turbine, event_start = int(tid.rsplit("_", 1)[1]), G.nodes[event_id]["start"]
     tid = turbine_id(turbine)
-    ev = [e for e in _events(G, tid) if G.nodes[e]["start"] == event_start]
+    ev = sorted((e for e in _events(G, tid) if G.nodes[e]["start"] == event_start),
+                key=lambda e: G.nodes[e]["source_line"])
     if not ev:
         return pd.DataFrame(), f"No Stop/Warning event of {tid} starts at {event_start}."
+    if event_id is not None:
+        ev = [event_id] + [e for e in ev if e != event_id]
     t0 = datetime.strptime(event_start, FMT)
     lo, hi = (t0 - timedelta(minutes=before_min)).strftime(FMT), (t0 + timedelta(minutes=after_min)).strftime(FMT)
     window_days = sorted({lo[:10], hi[:10]})
@@ -124,7 +134,8 @@ def q3(G, turbine=6, event_start="2021-02-05 08:33:07", before_min=60, after_min
             f"status line {e['source_line']}). Window {lo} to {hi}; {len(wide)} SCADA timestamps x "
             f"{wide.shape[1] - 1} signals. Timestamps are the Greenbyte 10-minute stamps as exported; "
             "this is a time association only, not a cause."
-            + (f" Part of the window falls on day(s) not loaded: {not_loaded}." if not_loaded else ""))
+            + (f" Part of the window falls on day(s) not loaded: {not_loaded}." if not_loaded else "")
+            + (f" Other alarms starting in the same second: {ev[1:]} (same window)." if len(ev) > 1 else ""))
     return wide.reset_index(), note
 
 
@@ -154,6 +165,7 @@ if __name__ == "__main__":
     ap.add_argument("--component", default="gearbox")
     ap.add_argument("--code", type=int, default=1050)
     ap.add_argument("--event-start", default="2021-02-05 08:33:07")
+    ap.add_argument("--event-id", help="choose the alarm by id, e.g. event:Kelmarsh_6:L864 (q3)")
     a = ap.parse_args()
     G = load_graph()
     if a.query is None:
@@ -161,6 +173,6 @@ if __name__ == "__main__":
     else:
         df, note = {"q1": lambda: q1(G, a.turbine, a.day, a.component),
                     "q2": lambda: q2(G, a.code),
-                    "q3": lambda: q3(G, a.turbine, a.event_start)}[a.query]()
+                    "q3": lambda: q3(G, a.turbine, a.event_start, event_id=a.event_id)}[a.query]()
         print(note)
         print(df.to_string(index=False))

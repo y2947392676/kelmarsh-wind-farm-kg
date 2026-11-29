@@ -94,6 +94,7 @@ Single queries with other parameters:
 python queries.py q1 --turbine 1 --day 2021-01-21 --component generator_bearing
 python queries.py q2 --code 1700
 python queries.py q3 --turbine 6 --event-start "2021-01-21 08:08:49"
+python queries.py q3 --event-id event:Kelmarsh_6:L864   # choose one alarm when several start in the same second
 ```
 
 ## 3. Schema
@@ -171,7 +172,8 @@ extracted from text and inferred facts.
 - SHACL: all 3,001,601 triples validated, 0 violations. Six further SPARQL checks
   (unique identifiers, reified links, types outside the schema, duplicate observations, events ending
   before they start): 0 problems.
-- SPARQL vs NetworkX: Q1 (two examples), Q2 (codes 1050 and 1700) and Q3 return identical rows,
+- SPARQL vs NetworkX: Q1 (two examples), Q2 (codes 1050 and 1700) and Q3 (two examples, one with
+  two alarms starting in the same second) return identical rows,
   values and source lines in both implementations.
 - `tests/test_rdf.py` also shows that the checks find errors: a changed value, an unmapped
   property, a wrong source row, a status outside Stop/Warning and an event without a code are all
@@ -183,6 +185,7 @@ Single SPARQL queries with other parameters (`--show-query` prints the query tha
 python sparql_queries.py q1 --turbine 1 --day 2021-01-21 --component generator_bearing
 python sparql_queries.py q2 --code 1700 --show-query
 python sparql_queries.py q3 --turbine 6 --event-start "2021-01-21 08:08:49"
+python sparql_queries.py q3 --event-id event:Kelmarsh_6:L864
 ```
 
 ## 5. Scope and handling of data problems

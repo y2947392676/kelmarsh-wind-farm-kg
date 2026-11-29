@@ -1,0 +1,21 @@
+# Q3 (helper). Which alarms of a turbine start at a given time? Usually one; several alarms can
+# share the same second (e.g. Kelmarsh 6, 2021-02-05 08:40:36: codes 1050 and 3570). Each keeps
+# its own event id and source line, so each can be opened on its own.
+PREFIX km:      <https://github.com/y2947392676/kelmarsh-wind-farm-kg/ontology#>
+PREFIX prov:    <http://www.w3.org/ns/prov#>
+PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX xsd:     <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?event_id ?status ?code ?message ?event_line
+WHERE {
+  VALUES (?turbineId ?eventStart) { ("turbine:Kelmarsh_6" "2021-02-05T08:40:36Z"^^xsd:dateTime) }  # parameters
+  ?t dcterms:identifier ?turbineId ;
+     km:hasEvent ?e .
+  ?e km:start ?eventStart ;
+     dcterms:identifier ?event_id ;
+     km:status ?status ;
+     km:hasCode [ km:code ?code ; skos:prefLabel ?message ] ;
+     prov:wasDerivedFrom/km:sourceLine ?event_line .
+}
+ORDER BY ?event_line

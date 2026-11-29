@@ -130,6 +130,22 @@ def test_sparql_answers_equal_networkx_answers(G):
 def test_query_files_run_unchanged():
     """The .rq files are complete queries: they run as written (example parameters)."""
     st = kg_rdf.open_store()
-    for name in ("q1", "q2", "q2_counts", "q3"):
+    for name in ("q1", "q2", "q2_counts", "q3", "q3_events"):
         rows = kg_rdf.select(st, kg_rdf.load_query(name))
         assert rows, name
+
+
+def test_q3_alarms_in_the_same_second_open_separately(G):
+    """Kelmarsh 6 has two alarms at 2021-02-05 08:40:36 (lines 863 and 864): each opens by its
+    own id, both give the same window, and SPARQL agrees with NetworkX for each."""
+    import queries as nxq
+    import sparql_queries as sq
+    st = kg_rdf.open_store()
+    same = sq.events_at(st, 6, "2021-02-05 08:40:36")
+    assert [e["event_id"] for e in same] == ["event:Kelmarsh_6:L863", "event:Kelmarsh_6:L864"]
+    for eid in ("event:Kelmarsh_6:L863", "event:Kelmarsh_6:L864"):
+        wide, _, long = sq.sq3(st, event_id=eid)
+        assert set(long["event_id"]) == {eid} and len(wide) == 9
+        nx_wide, note = nxq.q3(G, event_id=eid)
+        assert note.startswith(f"Event {eid} ") and "same second" in note
+        assert sq._same(wide, nx_wide, ["time"]) is None

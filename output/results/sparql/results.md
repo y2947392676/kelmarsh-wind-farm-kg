@@ -77,3 +77,4 @@ Event event:Kelmarsh_6:L842 (Warning, code 1050 'Drivetrain oscillations', statu
 | Q2 code 1050 | 10 | identical |
 | Q2 code 1700 | 3 | identical |
 | Q3 Kelmarsh 6, 2021-02-05 08:33:07 | 9 | identical |
+| Q3 Kelmarsh 6, 2021-02-05 08:40:36 (two alarms in the same second) | 9 | identical |

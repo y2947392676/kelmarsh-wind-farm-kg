@@ -46,8 +46,22 @@ def sq2(store, code=1050):
     return df, q, counts
 
 
-def sq3(store, turbine=6, event_start="2021-02-05 08:33:07", before_min=60, after_min=30):
-    q = load_query("q3", turbineId=f"turbine:Kelmarsh_{turbine}", eventStart=_dt(event_start),
+def events_at(store, turbine: int, event_start: str) -> list[dict]:
+    """Alarms of a turbine that start at event_start ('YYYY-MM-DD hh:mm:ss'), by source line."""
+    return select(store, load_query("q3_events", turbineId=f"turbine:Kelmarsh_{turbine}",
+                                    eventStart=_dt(event_start)))
+
+
+def sq3(store, turbine=6, event_start="2021-02-05 08:33:07", before_min=60, after_min=30, event_id=None):
+    """Q3 for one alarm. The alarm is given by its event id; if only turbine and start time are
+    given, the first alarm with that start (lowest source line, as in queries.py) is used."""
+    if event_id is None:
+        at = events_at(store, turbine, event_start)
+        if not at:
+            empty = pd.DataFrame()
+            return empty, "", empty
+        event_id = at[0]["event_id"]
+    q = load_query("q3", event_id=event_id,
                    before=(f"PT{before_min}M", "dayTimeDuration"), after=(f"PT{after_min}M", "dayTimeDuration"))
     long = pd.DataFrame(select(store, q))
     if not len(long):
@@ -88,6 +102,8 @@ def cross_check(G, store) -> list[tuple[str, str]]:
         ("Q2 code 1050", sq2, nxq.q2, {}, ["event_id"]),
         ("Q2 code 1700", sq2, nxq.q2, {"code": 1700}, ["event_id"]),
         ("Q3 Kelmarsh 6, 2021-02-05 08:33:07", sq3, nxq.q3, {}, ["time"]),
+        ("Q3 Kelmarsh 6, 2021-02-05 08:40:36 (two alarms in the same second)", sq3, nxq.q3,
+         {"event_start": "2021-02-05 08:40:36"}, ["time"]),
     ]:
         s_df = sparql_fn(store, **kwargs)[0]
         n_df = nx_fn(G, **kwargs)[0]
@@ -154,6 +170,7 @@ if __name__ == "__main__":
     ap.add_argument("--component", default="gearbox")
     ap.add_argument("--code", type=int, default=1050)
     ap.add_argument("--event-start", default="2021-02-05 08:33:07")
+    ap.add_argument("--event-id", help="choose the alarm by id, e.g. event:Kelmarsh_6:L864 (q3)")
     ap.add_argument("--show-query", action="store_true", help="print the SPARQL text that was run")
     a = ap.parse_args()
     if a.query is None:
@@ -166,7 +183,12 @@ if __name__ == "__main__":
             df, q, counts = sq2(st, a.code)
             print("Events per turbine:", {c["turbine"]: c["events"] for c in counts})
         else:
-            df, q, _ = sq3(st, a.turbine, a.event_start)
+            df, q, _ = sq3(st, a.turbine, a.event_start, event_id=a.event_id)
+            if a.event_id is None:
+                same = events_at(st, a.turbine, a.event_start)
+                if len(same) > 1:
+                    print("Alarms starting in this second:", ", ".join(f"{e['event_id']} ({e['code']})" for e in same),
+                          "- the first is shown; use --event-id for another.")
         if a.show_query:
             print(q)
         print(df.to_string(index=False) if len(df) else "No rows.")
