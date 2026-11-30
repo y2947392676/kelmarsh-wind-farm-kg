@@ -24,6 +24,11 @@ ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("KELMARSH_DATA_DIR",
                                ROOT / "raw_data" / "Kelmarsh_SCADA_2021_4456"))
 MANUAL_TABLE = ROOT / "data" / "manual_signal_component.csv"
+# Time convention of the SCADA stamps (UTC, 10 minutes, stamp = interval start). The interval-start
+# reading is an assumption inferred from the data (checked by checks.py), not a publisher statement.
+# SCADA 时间戳约定（UTC、10 分钟、时间戳 = 区间起点）。“区间起点”是由数据推断的假设
+# （由 checks.py 检验），不是数据发布方的声明。
+DATASET_META = ROOT / "data" / "dataset_meta.json"
 OUT_DIR = ROOT / "output"
 GRAPH_PICKLE = OUT_DIR / "graph_task1.pkl"
 
@@ -65,6 +70,21 @@ EDGE_SCHEMA = {
 
 def turbine_id(n: int) -> str:
     return f"turbine:Kelmarsh_{n}"
+
+
+# scada_interval("2021-02-05 08:33:07") -> ("2021-02-05 08:30:00", "2021-02-05 08:40:00"):
+# the stamp of the SCADA row whose interval [start, end) contains the given time, under the
+# interval-start convention of data/dataset_meta.json. A time exactly on a stamp belongs to the
+# interval that starts there (08:30:00 -> [08:30, 08:40)).
+# scada_interval("2021-02-05 08:33:07") -> ("2021-02-05 08:30:00", "2021-02-05 08:40:00")：
+# 按 data/dataset_meta.json 的区间起点约定，返回区间 [起点, 终点) 包含该时刻的 SCADA 行的时间戳。
+# 恰好落在时间戳上的时刻属于从该时刻开始的区间（08:30:00 -> [08:30, 08:40)）。
+def scada_interval(ts: str, step_minutes: int = 10) -> tuple[str, str]:
+    from datetime import datetime, timedelta
+    fmt = "%Y-%m-%d %H:%M:%S"
+    t = datetime.strptime(ts, fmt)
+    start = t.replace(minute=t.minute - t.minute % step_minutes, second=0)
+    return start.strftime(fmt), (start + timedelta(minutes=step_minutes)).strftime(fmt)
 
 
 # find_file: the export names end with a Greenbyte file id (e.g. Status_Kelmarsh_6_..._233.csv),

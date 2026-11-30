@@ -160,9 +160,64 @@ def test_sparql_answers_equal_networkx_answers(G):
 def test_query_files_run_unchanged():
     """The .rq files are complete queries: they run as written (example parameters). / 每个 .rq 文件都包含可直接运行的查询和示例参数。"""
     st = kg_rdf.open_store()
-    for name in ("q1", "q2", "q2_counts", "q3", "q3_events"):
+    for name in ("q1", "q2", "q2_counts", "q3", "q3_events", "q3_window_events"):
         rows = kg_rdf.select(st, kg_rdf.load_query(name))
         assert rows, name
+
+
+def test_q3_interval_start_convention(G):
+    """Under the interval-start assumption (data/dataset_meta.json) L842 at 08:33:07 falls in the
+    row stamped 08:30 = SCADA line 5102, covering [08:30, 08:40) UTC; the note says it is inferred.
+
+    按区间起点假设，08:33:07 的 L842 落在第 5102 行（08:30）对应的 [08:30, 08:40) UTC，说明中注明这是推断。
+    """
+    import json
+    import queries as nxq
+    from kg_common import DATASET_META, scada_interval
+    meta = json.loads(DATASET_META.read_text(encoding="utf-8"))
+    assert (meta["time_zone"], meta["scada_step_minutes"], meta["scada_stamp"]) == ("UTC", 10, "interval_start")
+    assert scada_interval("2021-02-05 08:33:07") == ("2021-02-05 08:30:00", "2021-02-05 08:40:00")
+    assert scada_interval("2021-02-05 08:40:00") == ("2021-02-05 08:40:00", "2021-02-05 08:50:00")
+    assert scada_interval("2021-02-05 23:55:00")[1] == "2021-02-06 00:00:00"
+    wide, note = nxq.q3(G, event_id="event:Kelmarsh_6:L842")
+    assert int(wide.loc[wide.time == "2021-02-05 08:30:00", "scada_source_line"].iloc[0]) == 5102
+    assert "row stamped 08:30:00 (SCADA line 5102), which covers [08:30:00, 08:40:00) UTC" in note
+    assert "inferred from the data" in note
+
+
+def test_q3_window_alarms(G):
+    """The L842 window [07:33:07, 09:03:07] overlaps 16 Stop/Warning alarms of Kelmarsh 6, 10 of
+    them code 1050; the two alarms of 08:40:36 stay separate rows (L863 before L864); L873 and L874
+    run until 2021-02-08; SPARQL and NetworkX give the same rows.
+
+    L842 的时间窗与 Kelmarsh 6 的 16 条告警重叠，其中 1050 为 10 条；08:40:36 的两条告警分开（L863 在 L864 之前）；
+    L873、L874 持续到 2021-02-08；SPARQL 与 NetworkX 结果一致。
+    """
+    import queries as nxq
+    import sparql_queries as sq
+    st = kg_rdf.open_store()
+    df, _ = sq.window_events(st, "event:Kelmarsh_6:L842")
+    ids = [e.split(":L")[1] for e in df.event_id]
+    assert ids == ["831", "833", "834", "842", "844", "846", "848", "850", "852", "855", "856",
+                   "863", "864", "872", "873", "874"]
+    assert (df.code == 1050).sum() == 10 and set(df.status) == {"Stop", "Warning"}
+    assert df.set_index("event_id").loc["event:Kelmarsh_6:L874", "end"] == "2021-02-08 13:56:12"
+    nx_df, note = nxq.window_events(G, "event:Kelmarsh_6:L842")
+    assert sq._same(df, nx_df, ["event_id"]) is None and note.startswith("16 Stop/Warning alarms")
+    assert nxq.window_events(G, "event:Kelmarsh_6:L1")[1] == "Unknown event event:Kelmarsh_6:L1."
+
+
+def test_time_convention_check(G):
+    """The rotor-speed check in checks.py: the two named stops and the overall counts (137 stops
+    tested, 118 drop already in the row stamped at the stop's interval, none without a drop).
+
+    checks.py 的转速检验：两个具体停机例子和总体计数。
+    """
+    from checks import check_time_convention
+    tc = check_time_convention(G)
+    assert [(e["row_stamp"][11:], e["rotor_speed_rpm"], e["scada_source_line"]) for e in tc["examples"]] == \
+        [("08:20:00", 6.84, 5101), ("08:50:00", 0.01, 5104)]
+    assert (tc["stops_tested"], tc["drop_in_row_containing_stop"], tc["drop_only_in_next_row"], tc["no_drop"]) == (137, 118, 19, 0)
 
 
 def test_q3_alarms_in_the_same_second_open_separately(G):

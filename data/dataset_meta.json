@@ -1,0 +1,18 @@
+{
+  "time_zone": "UTC",
+  "scada_step_minutes": 10,
+  "scada_stamp": "interval_start",
+  "scada_stamp_meaning": "A SCADA row stamped t is read as the 10-minute interval [t, t + 10 min) UTC.",
+  "status": "assumption inferred from the data; the data publisher does not state which end of the interval the stamp marks",
+  "sources": {
+    "file_header": "Both Greenbyte exports state '# Time zone: UTC'; the header row is line 10.",
+    "zenodo_description": "https://zenodo.org/records/16807551 states 10-minute resolution, not the stamp position.",
+    "wind_up_example": "https://github.com/resgroup/wind-up/blob/main/examples/kelmarsh_kaggle.py#L129-L134 uses TimeFormat=\"Start\", but for the Kelmarsh Kaggle competition files, so it is indirect support only."
+  },
+  "evidence": [
+    "Kelmarsh 6, stop L834 at 2021-02-05 08:27:06: the row stamped 08:20:00 already shows the rotor speed falling (6.84 RPM after rows near 9 RPM), which fits [08:20, 08:30) but not [08:10, 08:20).",
+    "Kelmarsh 6, stop L874 at 2021-02-05 08:46:16: the row stamped 08:50:00 shows 0.01 RPM, which fits [08:50, 09:00) (fully stopped) but not [08:40, 08:50) (running for the first six minutes).",
+    "All Stop events with a running rotor before them: checks.py counts in which row the rotor speed first drops (section 'Timestamp convention' of output/checks/check_report.md)."
+  ],
+  "checked_by": "checks.py check_time_convention -> output/checks/check_report.md"
+}

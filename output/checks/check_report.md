@@ -72,3 +72,22 @@ Graph built at 2026-11-16T10:56:56+00:00 from `D:\Antigravity\项目优化\kelma
 50 facts (seed 42, stratified by relationship) were re-read from the cited source line: 50/50 match automatically.
 
 Manual check by a person (`human_verdict` in `fact_verification_sample.csv`): 50/50 filled; 50 marked correct, 0 marked wrong.
+
+## Timestamp convention (assumption inferred from the data)
+
+The files state UTC and 10-minute rows but not which end of the interval a stamp marks. This project reads a row stamped t as [t, t + 10 min) UTC (`data/dataset_meta.json`). Test with the rotor speed around Stop events (rotor running before, stop inside an interval): under this reading the row stamped at the stop's interval already shows the drop.
+
+- Stop events tested: 137
+- Rotor speed already drops in the row stamped at the start of the stop's interval: 118
+- Drop only in the following row (what 'stamp = interval end' predicts): 19
+- No drop in either row: 0
+- Median seconds from the row stamp to the stop, per group: {'drop_in_row_containing_stop': 223, 'drop_only_in_next_row': 530}
+
+| Event | Stop starts (UTC) | Row stamp | Rotor speed (RPM) | SCADA line |
+|---|---|---|---|---|
+| event:Kelmarsh_6:L834 | 2021-02-05 08:27:06 | 2021-02-05 08:20:00 | 6.84 | 5101 |
+| event:Kelmarsh_6:L874 | 2021-02-05 08:46:16 | 2021-02-05 08:50:00 | 0.01 | 5104 |
+
+Stops in the 'following row only' group happen late in their interval (see the median seconds above, out of 600), so under the interval-start reading only the last minutes of that row are stopped and its mean barely moves. Under 'interval end', the drops of the first group would fall in a row that ends before the stop starts.
+
+This supports the interval-start reading but is an inference, not a statement of the data publisher; Q3 notes and the web charts say so.

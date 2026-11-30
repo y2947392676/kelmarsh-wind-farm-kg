@@ -21,10 +21,27 @@ from datetime import datetime, timedelta
 
 import pandas as pd
 
-from kg_common import OUT_DIR, load_graph, turbine_id
+from kg_common import OUT_DIR, load_graph, scada_interval, turbine_id
 
 RES_DIR = OUT_DIR / "results"
 FMT = "%Y-%m-%d %H:%M:%S"
+
+
+# interval_sentence(alarm start, {row stamp: SCADA line}) -> the sentence of the Q3 note that says
+# which 10-minute row contains the alarm, under the interval-start assumption of
+# data/dataset_meta.json (checked in check_report.md). The web app (store._q3_note) writes the same
+# sentence. If that row is not in the window data (day not loaded, all values NaN), it says so.
+# interval_sentence(告警开始时间, {行时间戳: SCADA 行号}) -> Q3 说明中的一句话：按 data/dataset_meta.json
+# 的区间起点假设（在 check_report.md 中检验），告警落在哪个 10 分钟行。网页（store._q3_note）写出同一句话。
+# 如果该行不在时间窗数据中（该日未载入或所有值为空），也会说明。
+def interval_sentence(event_start: str, stamp_lines: dict) -> str:
+    row, end = scada_interval(event_start)
+    rule = ("Each 10-minute SCADA stamp is read as the start of its interval "
+            "(an assumption inferred from the data, see data/dataset_meta.json)")
+    if row in stamp_lines:
+        return (f"{rule}: the alarm at {event_start[11:]} falls in the row stamped {row[11:]} "
+                f"(SCADA line {int(stamp_lines[row])}), which covers [{row[11:]}, {end[11:]}) UTC.")
+    return f"{rule}: the alarm falls in [{row[11:]}, {end[11:]}) UTC, but that row is not in the window data."
 
 
 # Small traversal helpers. Edges use the relationship type as key, so filtering on k is how
@@ -133,6 +150,35 @@ def q2(G, code=1050):
     return df, note
 
 
+def window_events(G, event_id="event:Kelmarsh_6:L842", before_min=60, after_min=30):
+    """Q3 window alarms: the Stop/Warning events of the same turbine whose [start, end] overlaps the
+    Q3 window of event_id. Same rule and columns as rdf/queries/q3_window_events.rq.
+
+    Q3 窗口内告警：同一风机中 [开始, 结束] 与 event_id 的 Q3 时间窗重叠的 Stop/Warning 事件；
+    规则和列与 rdf/queries/q3_window_events.rq 相同。
+    """
+    # Overlap, not "starts inside": an alarm that began before the window and was still active is
+    # part of what the operator saw. Ordered by start, then Status line, so alarms of the same second
+    # (L863, L864) stay separate rows in file order. Order only; no cause is implied.
+    # 用“重叠”而不是“在窗口内开始”：窗口前开始、窗口内仍在持续的告警也是当时能看到的情况。按开始时间、
+    # 再按 Status 行号排序，同一秒的告警（L863、L864）按文件顺序各占一行。只表示顺序，不表示因果。
+    if event_id not in G or G.nodes[event_id]["type"] != "Event":
+        return pd.DataFrame(), f"Unknown event {event_id}."
+    tid = next(u for u, _, k in G.in_edges(event_id, keys=True) if k == "HAS_EVENT")
+    t0 = datetime.strptime(G.nodes[event_id]["start"], FMT)
+    lo, hi = (t0 - timedelta(minutes=before_min)).strftime(FMT), (t0 + timedelta(minutes=after_min)).strftime(FMT)
+    rows = []
+    for eid in _events(G, tid):
+        e = G.nodes[eid]
+        if e["start"] <= hi and e["end"] >= lo:
+            cid = next(v for _, v, k in G.out_edges(eid, keys=True) if k == "HAS_CODE")
+            rows.append({"event_id": eid, "status": e["status"], "start": e["start"], "end": e["end"],
+                         "duration": e["duration"], "code": G.nodes[cid]["code"], "message": G.nodes[cid]["message"],
+                         "source_file": e["source_file"], "source_line": e["source_line"]})
+    df = pd.DataFrame(rows).sort_values(["start", "source_line"]).reset_index(drop=True)
+    return df, f"{len(df)} Stop/Warning alarms of {tid} overlap the window {lo} to {hi} (order in time only, not a cause)."
+
+
 def q3(G, turbine=6, event_start="2021-02-05 08:33:07", before_min=60, after_min=30, event_id=None):
     """What did the sensors record near a selected alarm?
     Path: Turbine -HAS_EVENT-> Event (time) ; Turbine -HAS_OBSERVATION-> Observation -OF_SIGNAL-> Signal.
@@ -202,8 +248,8 @@ def q3(G, turbine=6, event_start="2021-02-05 08:33:07", before_min=60, after_min
     code = next(v for _, v, k in G.out_edges(ev[0], keys=True) if k == "HAS_CODE")
     note = (f"Event {ev[0]} ({e['status']}, {G.nodes[code]['code']} '{G.nodes[code]['message']}', "
             f"status line {e['source_line']}). Window {lo} to {hi}; {len(wide)} SCADA timestamps x "
-            f"{wide.shape[1] - 1} signals. Timestamps are the Greenbyte 10-minute stamps as exported; "
-            "this is a time association only, not a cause."
+            f"{wide.shape[1] - 1} signals. " + interval_sentence(event_start, lines.to_dict())
+            + " This is a time association only, not a cause."
             + (f" Part of the window falls on day(s) not loaded: {not_loaded}." if not_loaded else "")
             + (f" Other alarms starting in the same second: {ev[1:]} (same window)." if len(ev) > 1 else ""))
     return wide.reset_index(), note

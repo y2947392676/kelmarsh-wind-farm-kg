@@ -54,7 +54,7 @@ Saved: `output/results/q2_code1700.csv` (3 rows)
 
 ## Q3. What did the sensors record near the Kelmarsh 6 alarm at 2021-02-05 08:33:07?
 
-Event event:Kelmarsh_6:L842 (Warning, 1050 'Drivetrain oscillations', status line 842). Window 2021-02-05 07:33:07 to 2021-02-05 09:03:07; 9 SCADA timestamps x 13 signals. Timestamps are the Greenbyte 10-minute stamps as exported; this is a time association only, not a cause.
+Event event:Kelmarsh_6:L842 (Warning, 1050 'Drivetrain oscillations', status line 842). Window 2021-02-05 07:33:07 to 2021-02-05 09:03:07; 9 SCADA timestamps x 13 signals. Each 10-minute SCADA stamp is read as the start of its interval (an assumption inferred from the data, see data/dataset_meta.json): the alarm at 08:33:07 falls in the row stamped 08:30:00 (SCADA line 5102), which covers [08:30:00, 08:40:00) UTC. This is a time association only, not a cause.
 
 Saved: `output/results/q3_kelmarsh6_2021-02-05_0833.csv` (9 rows)
 

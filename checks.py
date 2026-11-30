@@ -200,6 +200,78 @@ def sample_facts(G):
     return pd.DataFrame(rows)
 
 
+# check_time_convention(G) -> dict for the "Timestamp convention" section of check_report.md.
+# Question: does a SCADA row stamped t cover [t, t+10) (interval start) or [t-10, t) (interval end)?
+# The files do not say, so the rotor speed around Stop events is used as a test:
+#   - take Stop events whose start is inside an interval (not exactly on a stamp) and whose rotor
+#     was running in the row before (>= RUNNING_RPM), with all three rows present;
+#   - under "interval start" the row stamped floor(start) contains the stop, so its mean speed
+#     should already drop; under "interval end" that row ends before the stop and should look like
+#     the row before, with the drop only in the next row.
+# A drop = below DROP_RATIO x the previous row. Wind can also change between rows, so this is a
+# count, not a proof; the two named Kelmarsh 6 examples are reported with their SCADA lines.
+# check_time_convention(G) -> 字典，写入 check_report.md 的“时间戳约定”一节。
+# 问题：时间戳为 t 的 SCADA 行代表 [t, t+10)（区间起点）还是 [t-10, t)（区间终点）？文件没有写明，
+# 因此用 Stop 事件前后的转子转速来检验：
+#   - 取开始时刻落在区间内部（不恰好在时间戳上）、前一行转子仍在运转（>= RUNNING_RPM）、且三行都存在的 Stop 事件；
+#   - 按“区间起点”，时间戳为 floor(开始) 的行包含这次停机，平均转速应已下降；按“区间终点”，该行在停机前就结束，
+#     应与前一行相近，下降只出现在下一行。
+# “下降”指低于前一行的 DROP_RATIO 倍。相邻两行之间风速也会变化，所以这是计数而非证明；
+# 另外列出 Kelmarsh 6 的两个具体例子及其 SCADA 行号。
+RUNNING_RPM = 5.0
+DROP_RATIO = 0.8
+
+
+def check_time_convention(G):
+    from datetime import datetime, timedelta
+    from kg_common import scada_interval
+    fmt = "%Y-%m-%d %H:%M:%S"
+    rpm = {}
+    for nid, d in G.nodes(data=True):
+        if d["type"] == "Observation" and next(iter(G.successors(nid))) == "signal:rotor_speed":
+            rpm[(next(iter(G.predecessors(nid))), d["time"])] = (d["value"], d["source_line"])
+
+    def row(tid, t):
+        return rpm.get((tid, t.strftime(fmt)))
+
+    counts = Counter()
+    offsets = defaultdict(list)  # seconds from the row stamp to the stop / 停机距行时间戳的秒数
+    for tid, eid, k in G.edges(keys=True):
+        if k != "HAS_EVENT" or G.nodes[eid]["status"] != "Stop":
+            continue
+        start = G.nodes[eid]["start"]
+        f = datetime.strptime(scada_interval(start)[0], fmt)
+        if f.strftime(fmt) == start:
+            continue
+        prev, cur, nxt = row(tid, f - timedelta(minutes=10)), row(tid, f), row(tid, f + timedelta(minutes=10))
+        if not (prev and cur and nxt) or prev[0] < RUNNING_RPM:
+            continue
+        if cur[0] < DROP_RATIO * prev[0]:
+            group = "drop_in_row_containing_stop"
+        elif nxt[0] < DROP_RATIO * cur[0]:
+            group = "drop_only_in_next_row"
+        else:
+            group = "no_drop"
+        counts[group] += 1
+        offsets[group].append((datetime.strptime(start, fmt) - f).seconds)
+
+    def example(tid, eid, stamp):
+        v, line = rpm[(tid, stamp)]
+        return {"event": eid, "event_start": G.nodes[eid]["start"], "row_stamp": stamp,
+                "rotor_speed_rpm": round(v, 2), "scada_source_line": line}
+
+    t6 = "turbine:Kelmarsh_6"
+    ex = []
+    for eid, stamp in (("event:Kelmarsh_6:L834", "2021-02-05 08:20:00"),
+                       ("event:Kelmarsh_6:L874", "2021-02-05 08:50:00")):
+        if eid in G and (t6, stamp) in rpm:
+            ex.append(example(t6, eid, stamp))
+    return {"stops_tested": sum(counts.values()), **{g: counts.get(g, 0) for g in
+            ("drop_in_row_containing_stop", "drop_only_in_next_row", "no_drop")},
+            "median_seconds_into_interval": {g: sorted(v)[len(v) // 2] for g, v in offsets.items()},
+            "examples": ex}
+
+
 # statistics(G) -> observations per signal, events per (turbine, status), missing slots per
 # signal (from build_log/missing_values.csv). Used for the tables in check_report.md.
 # statistics(G) -> 每个信号的观测数、每个（风机, 状态）的事件数、每个信号的缺失数
@@ -270,6 +342,27 @@ def main():
           f"{int(sample.human_verdict.astype(str).str.strip().ne('').sum())}/{len(sample)} filled; "
           f"{int(sample.human_verdict.astype(str).str.lower().str.strip().eq('correct').sum())} marked correct, "
           f"{int(sample.human_verdict.astype(str).str.lower().str.strip().eq('wrong').sum())} marked wrong.", ""]
+    tc = check_time_convention(G)
+    L += ["## Timestamp convention (assumption inferred from the data)", "",
+          "The files state UTC and 10-minute rows but not which end of the interval a stamp marks. "
+          "This project reads a row stamped t as [t, t + 10 min) UTC (`data/dataset_meta.json`). "
+          "Test with the rotor speed around Stop events (rotor running before, stop inside an interval): "
+          "under this reading the row stamped at the stop's interval already shows the drop.", "",
+          f"- Stop events tested: {tc['stops_tested']}",
+          f"- Rotor speed already drops in the row stamped at the start of the stop's interval: "
+          f"{tc['drop_in_row_containing_stop']}",
+          f"- Drop only in the following row (what 'stamp = interval end' predicts): {tc['drop_only_in_next_row']}",
+          f"- No drop in either row: {tc['no_drop']}",
+          f"- Median seconds from the row stamp to the stop, per group: {tc['median_seconds_into_interval']}",
+          "", "| Event | Stop starts (UTC) | Row stamp | Rotor speed (RPM) | SCADA line |", "|---|---|---|---|---|"]
+    L += [f"| {e['event']} | {e['event_start']} | {e['row_stamp']} | {e['rotor_speed_rpm']} | {e['scada_source_line']} |"
+          for e in tc["examples"]]
+    L += ["", "Stops in the 'following row only' group happen late in their interval (see the median "
+          "seconds above, out of 600), so under the interval-start reading only the last minutes of "
+          "that row are stopped and its mean barely moves. Under 'interval end', the drops of the first "
+          "group would fall in a row that ends before the stop starts.", "",
+          "This supports the interval-start reading but is an inference, not a statement of the "
+          "data publisher; Q3 notes and the web charts say so.", ""]
     for p in node_p[:20] + edge_p[:20]:
         L.append(f"- PROBLEM: {p}")
     (CHECK_DIR / "check_report.md").write_text("\n".join(L), encoding="utf-8")

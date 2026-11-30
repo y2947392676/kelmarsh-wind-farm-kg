@@ -68,6 +68,31 @@ Event event:Kelmarsh_6:L842 (Warning, code 1050 'Drivetrain oscillations', statu
 | 2021-02-05 08:50:00 |                5104 |                            5.57238 |                        10.636   |                           46.7875 |                     50.125  |               6.47357 |              3.14826  |                                    42.7    |                                   41.2875 |     -1.18917 |                   25.6    |            0.014916 |                        6.00988 |            3.43894 |
 | 2021-02-05 09:00:00 |                5105 |                            3.62396 |                         2.11994 |                           44.3375 |                     48.365  |               4.64849 |              0.976589 |                                    42.7    |                                   41.015  |     -1.09581 |                   25.18   |            0        |                        4.08114 |            3.01457 |
 
+### Q3 window alarms: which alarms of Kelmarsh 6 overlap the same window?
+
+Query: `rdf/queries/q3_window_events.rq`
+
+16 Stop/Warning alarms overlap the window (10 with code 1050). Ordered by start time, then Status line; alarms of the same second stay separate rows. Order and overlap in time only, not a cause.
+
+| event_id              | status   | start               | end                 |   code | message                      |   source_line |
+|:----------------------|:---------|:--------------------|:--------------------|-------:|:-----------------------------|--------------:|
+| event:Kelmarsh_6:L831 | Warning  | 2021-02-05 08:13:03 | 2021-02-05 08:15:03 |   3265 | Converter torque <> setpoint |           831 |
+| event:Kelmarsh_6:L833 | Warning  | 2021-02-05 08:17:02 | 2021-02-05 08:28:11 |   3265 | Converter torque <> setpoint |           833 |
+| event:Kelmarsh_6:L834 | Stop     | 2021-02-05 08:27:06 | 2021-02-05 08:27:29 |   3570 | Grid error                   |           834 |
+| event:Kelmarsh_6:L842 | Warning  | 2021-02-05 08:33:07 | 2021-02-05 08:33:09 |   1050 | Drivetrain oscillations      |           842 |
+| event:Kelmarsh_6:L844 | Warning  | 2021-02-05 08:33:14 | 2021-02-05 08:33:16 |   1050 | Drivetrain oscillations      |           844 |
+| event:Kelmarsh_6:L846 | Warning  | 2021-02-05 08:33:16 | 2021-02-05 08:33:18 |   1050 | Drivetrain oscillations      |           846 |
+| event:Kelmarsh_6:L848 | Warning  | 2021-02-05 08:33:34 | 2021-02-05 08:33:36 |   1050 | Drivetrain oscillations      |           848 |
+| event:Kelmarsh_6:L850 | Warning  | 2021-02-05 08:33:41 | 2021-02-05 08:33:43 |   1050 | Drivetrain oscillations      |           850 |
+| event:Kelmarsh_6:L852 | Warning  | 2021-02-05 08:33:44 | 2021-02-05 08:33:46 |   1050 | Drivetrain oscillations      |           852 |
+| event:Kelmarsh_6:L855 | Warning  | 2021-02-05 08:33:55 | 2021-02-05 08:33:57 |   1050 | Drivetrain oscillations      |           855 |
+| event:Kelmarsh_6:L856 | Stop     | 2021-02-05 08:33:56 | 2021-02-05 08:35:13 |   1070 | Drive train monitor level 2  |           856 |
+| event:Kelmarsh_6:L863 | Warning  | 2021-02-05 08:40:36 | 2021-02-05 08:40:38 |   1050 | Drivetrain oscillations      |           863 |
+| event:Kelmarsh_6:L864 | Stop     | 2021-02-05 08:40:36 | 2021-02-05 08:41:00 |   3570 | Grid error                   |           864 |
+| event:Kelmarsh_6:L872 | Warning  | 2021-02-05 08:46:14 | 2021-02-05 08:46:16 |   1050 | Drivetrain oscillations      |           872 |
+| event:Kelmarsh_6:L873 | Warning  | 2021-02-05 08:46:16 | 2021-02-08 13:43:43 |   1050 | Drivetrain oscillations      |           873 |
+| event:Kelmarsh_6:L874 | Stop     | 2021-02-05 08:46:16 | 2021-02-08 13:56:12 |   1055 | Max. drivetrain oscillations |           874 |
+
 ## Cross-check: SPARQL vs NetworkX queries
 
 | Example | Rows | Result |
@@ -78,3 +103,5 @@ Event event:Kelmarsh_6:L842 (Warning, code 1050 'Drivetrain oscillations', statu
 | Q2 code 1700 | 3 | identical |
 | Q3 Kelmarsh 6, 2021-02-05 08:33:07 | 9 | identical |
 | Q3 Kelmarsh 6, 2021-02-05 08:40:36 (two alarms in the same second) | 9 | identical |
+| Q3 window alarms of event:Kelmarsh_6:L842 | 16 | identical |
+| Q3 window alarms of event:Kelmarsh_6:L864 (same second as L863) | 16 | identical |

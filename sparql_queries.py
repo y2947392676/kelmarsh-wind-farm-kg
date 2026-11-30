@@ -111,6 +111,21 @@ def sq3(store, turbine=6, event_start="2021-02-05 08:33:07", before_min=60, afte
     return wide.reset_index(), q, long
 
 
+def window_events(store, event_id="event:Kelmarsh_6:L842", before_min=60, after_min=30):
+    """Alarms of the same turbine that overlap the Q3 window of event_id (q3_window_events.rq),
+    ordered by start time and Status line. Returns (table, SPARQL text).
+
+    与 event_id 的 Q3 时间窗重叠的同一风机告警，按开始时间和 Status 行号排序；返回（结果表, SPARQL 文本）。
+    """
+    q = load_query("q3_window_events", selected=event_id,
+                   before=(f"PT{before_min}M", "dayTimeDuration"), after=(f"PT{after_min}M", "dayTimeDuration"))
+    df = pd.DataFrame(select(store, q))
+    if len(df):
+        for c in ("start", "end"):
+            df[c] = df[c].map(from_xsd_datetime)
+    return df, q
+
+
 def _same(a: pd.DataFrame, b: pd.DataFrame, keys: list[str]) -> str | None:
     """None if both tables hold the same rows (order ignored), else a short reason. / 忽略行顺序后两表内容相同则返回 None，否则返回简短的差异原因。"""
     if len(a) != len(b):
@@ -149,6 +164,9 @@ def cross_check(G, store) -> list[tuple[str, str]]:
         ("Q3 Kelmarsh 6, 2021-02-05 08:33:07", sq3, nxq.q3, {}, ["time"]),
         ("Q3 Kelmarsh 6, 2021-02-05 08:40:36 (two alarms in the same second)", sq3, nxq.q3,
          {"event_start": "2021-02-05 08:40:36"}, ["time"]),
+        ("Q3 window alarms of event:Kelmarsh_6:L842", window_events, nxq.window_events, {}, ["event_id"]),
+        ("Q3 window alarms of event:Kelmarsh_6:L864 (same second as L863)", window_events, nxq.window_events,
+         {"event_id": "event:Kelmarsh_6:L864"}, ["event_id"]),
     ]:
         s_df = sparql_fn(store, **kwargs)[0]
         n_df = nx_fn(G, **kwargs)[0]
@@ -196,6 +214,15 @@ def run_all():
            f"{ev['event_line']}). {len(wide)} SCADA timestamps x {wide.shape[1] - 2} signals. "
            "Time association only, not a cause.", "",
            wide.to_markdown(index=False), ""]
+
+    wev, q = window_events(store, ev["event_id"])
+    wev.to_csv(RES_DIR / "q3_window_events_kelmarsh6_L842.csv", index=False, encoding="utf-8-sig")
+    md += ["### Q3 window alarms: which alarms of Kelmarsh 6 overlap the same window?", "",
+           "Query: `rdf/queries/q3_window_events.rq`", "",
+           f"{len(wev)} Stop/Warning alarms overlap the window ({int((wev.code == 1050).sum())} with code 1050). "
+           "Ordered by start time, then Status line; alarms of the same second stay separate rows. "
+           "Order and overlap in time only, not a cause.", "",
+           wev[["event_id", "status", "start", "end", "code", "message", "source_line"]].to_markdown(index=False), ""]
 
     print("Cross-check against the NetworkX queries (queries.py) ...")
     G = load_graph()
