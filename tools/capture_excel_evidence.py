@@ -10,6 +10,32 @@ formats, human verdicts, reports, or source files are written. The Excel pixels
 are copied unchanged; metadata is appended below the captured window.
 
 从只读 Excel 窗口截取 50 处来源行证据。需要 Windows、Microsoft Excel、pywin32、Pillow 和 PyMuPDF。
+
+Role: the second form of evidence for the manual check of 50 facts. make_manual_evidence.py draws
+the cited text; this script shows the same cell in Microsoft Excel itself, the tool a reviewer
+would use to open the CSV. For each sample row it opens the source CSV read-only, freezes the
+header rows and column A, scrolls so the cited line and column are the first visible ones, takes a
+screenshot of the Excel window and appends a white caption strip (claim, file, line, active cell).
+Input:  output/checks/fact_verification_sample.csv and the raw CSV files.
+Output: output/checks/manual_evidence/fact_NN.png (50), manual_evidence.pdf and a JSON manifest;
+        the earlier text-rendered version is archived once in rendered_text_version/.
+How nothing is changed: workbooks are opened with ReadOnly=True and closed with SaveChanges=False;
+a watcher thread answers Excel dialogs with the non-saving choice; SHA-256 hashes of the sample,
+the scripts, the reports and all raw files are compared before and after the run.
+Example (sample row from the CSV): Turbine_Data_Kelmarsh_6_..._233.csv, line 35267, columns 1 and
+213 (Rotor speed) -> Excel shows row 35267 under the frozen header with cell HE35267 selected
+(9.643601551651956 RPM at 2021-09-02 20:00:00).
+作用：50 条事实人工核对的第二种证据。make_manual_evidence.py 画出被引用的文本；本脚本在 Microsoft Excel
+中显示同一个单元格，也就是审阅者打开 CSV 时会用的工具。对每个样本行：以只读方式打开来源 CSV，冻结表头行
+和 A 列，滚动到被引用的行和列成为第一个可见行列，截取 Excel 窗口，并在下方追加白色说明条（事实、文件、
+行号、活动单元格）。
+输入：output/checks/fact_verification_sample.csv 和原始 CSV 文件。
+输出：output/checks/manual_evidence/fact_NN.png（50 张）、manual_evidence.pdf 和 JSON 清单；
+      之前的文本渲染版本会先归档到 rendered_text_version/（只归档一次）。
+如何保证不改动任何文件：工作簿以 ReadOnly=True 打开，以 SaveChanges=False 关闭；一个监视线程在 Excel
+弹窗中选择“不保存”；运行前后比较样本、脚本、报告和全部原始文件的 SHA-256。
+示例（取自样本 CSV 的一行）：Turbine_Data_Kelmarsh_6_..._233.csv 第 35267 行，第 1 列和第 213 列（转子转速）
+-> Excel 在冻结的表头下显示第 35267 行，并选中 HE35267 单元格（2021-09-02 20:00:00 的 9.643601551651956 RPM）。
 """
 
 from __future__ import annotations
@@ -92,6 +118,10 @@ def column_letter(number: int) -> str:
     return result
 
 
+# read_original_lines: physical lines read as bytes (comment lines count), so line N here is row N
+# in Excel. A cited line that does not exist stops the run.
+# read_original_lines：按字节读取物理行（注释行也计数），因此这里的第 N 行就是 Excel 中的第 N 行。
+# 被引用的行不存在时停止运行。
 def read_original_lines(path: Path, wanted: set[int]) -> dict[int, str]:
     found = {}
     with path.open("rb") as stream:
@@ -105,6 +135,9 @@ def read_original_lines(path: Path, wanted: set[int]) -> dict[int, str]:
     return found
 
 
+# protected_snapshot -> {relative path: SHA-256} of every file the run must not change; compared
+# again at the end and saved in the manifest.
+# protected_snapshot -> 本次运行不得改动的每个文件的 {相对路径: SHA-256}；结束时再次比较并写入清单。
 def protected_snapshot() -> dict[str, str]:
     paths = {SAMPLE, ROOT / "build.py", ROOT / "checks.py", ROOT / "queries.py",
              ROOT / "README.md", ROOT / "TASK1_REPORT.md", ROOT / "TASK1_REPORT_ZH.md",
@@ -115,6 +148,11 @@ def protected_snapshot() -> dict[str, str]:
     return {path.relative_to(ROOT).as_posix(): sha256(path) for path in sorted(paths)}
 
 
+# preserve_rendered_text_version: before the screenshots replace fact_NN.png, the 50 text-rendered
+# pages, their PDF and index are moved (file by file, never overwriting) to rendered_text_version/.
+# If the archive already exists and is complete, it is kept and only its hashes are returned.
+# preserve_rendered_text_version：截图覆盖 fact_NN.png 之前，把 50 张文本渲染页及其 PDF 和索引逐个移动到
+# rendered_text_version/（从不覆盖）。归档已存在且完整时保留原样，只返回其哈希。
 def preserve_rendered_text_version() -> dict[str, str]:
     archive = OUTPUT / "rendered_text_version"
     if archive.exists():
@@ -239,6 +277,11 @@ def wrapped_pixels(text: str, font, maximum_width: int) -> list[str]:
     return result
 
 
+# append_caption: the screenshot pixels are pasted unchanged; the caption is drawn only in the new
+# strip below, so the Excel image itself is never edited. The caption states who automated the
+# capture and that the verdict belongs to the author.
+# append_caption：截图像素原样粘贴；说明文字只画在下方新增的白条中，Excel 图像本身从不修改。
+# 说明条写明截图由谁自动完成，以及判定由作者本人做出。
 def append_caption(screenshot: Image.Image, index: int, row: dict, active: str) -> tuple[Image.Image, int]:
     font = ImageFont.truetype(str(FONT_PATH), 23)
     entries = [
@@ -396,6 +439,11 @@ def record_capture(app, sheet, window, index, row, source_lines):
             "visible_panes": visible_ranges, "cell_readings": readings, "display_issues": issues}
 
 
+# review_gate (option --review-groups): after the first capture from each file the run pauses until
+# a resume_<run>_<n>.json file says "continue" (15-minute limit), so the view can be checked by eye
+# before the remaining pages of that file are taken.
+# review_gate（选项 --review-groups）：每个文件截完第一张后暂停，直到 resume_<run>_<n>.json 写明 "continue"
+# （限时 15 分钟），可以先目视检查视图，再截该文件的其余页面。
 def review_gate(index: int):
     path = QA / f"resume_{RUN_ID}_{index:02d}.json"
     print("REVIEW_GATE " + json.dumps({"index": index, "resume_file": str(path)}, ensure_ascii=True), flush=True)
@@ -430,6 +478,11 @@ def assemble_pdf():
     pdf.close()
 
 
+# main: rows are grouped by source file so each large CSV is opened in Excel only once (a SCADA file
+# takes tens of seconds to open). Excel is started as a separate visible instance (DispatchEx) with
+# macros disabled (AutomationSecurity = 3).
+# main：按来源文件分组，每个大 CSV 在 Excel 中只打开一次（打开一个 SCADA 文件需要几十秒）。Excel 以独立的
+# 可见实例启动（DispatchEx），并禁用宏（AutomationSecurity = 3）。
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--review-groups", action="store_true",

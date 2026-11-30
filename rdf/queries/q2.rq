@@ -12,6 +12,11 @@ SELECT ?turbine ?event_id ?status ?start ?end ?duration ?code ?message ?source_f
 WHERE {
 # Query parameters / 查询参数
   VALUES (?code) { (1050) }  # parameters
+  # Start from the code node and walk back to the events and their turbine (against the stored
+  # direction). The Status line of each event is returned as evidence; result: 10 rows for 1050,
+  # all Kelmarsh 6, Status lines 842 ... 873.
+  # 从代码节点出发，逆着存储方向找到事件及其风机。每个事件返回 Status 行号作为证据；1050 的结果为 10 行，
+  # 全部属于 Kelmarsh 6，Status 第 842 至 873 行。
   ?c a km:EventCode ;
      km:code ?code ;
      skos:prefLabel ?message .

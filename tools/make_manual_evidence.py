@@ -6,6 +6,27 @@ writes to the sample CSV, source files, reports, or existing checking scripts.
 Literal text differences are listed as review aids, never as human verdicts.
 
 为作者的人工复核渲染引用的物理来源行。独立读取原始字段文本，不写入样本表、原始数据或查询结果。
+
+Role: support for the manual check of 50 facts (Task 1 requirement). checks.py draws the sample and
+writes output/checks/fact_verification_sample.csv; this script turns each of the 50 rows into one
+A4 page that shows the graph claim next to the cited source line, so the author can judge it.
+Input:  the sample CSV, raw_data/Kelmarsh_SCADA_2021_4456/*.csv, data/manual_signal_component.csv.
+Output: output/checks/manual_evidence/fact_01.png ... fact_50.png, manual_evidence.pdf (50 pages)
+        and evidence_index.json (file hashes, fields shown, literal differences found).
+Why independent of build.py: if the check reused the builder's reader, a bug in that reader would
+confirm itself. Here the file is read as bytes, the line is counted physically (comment lines
+included) and fields are shown exactly as written, without numeric conversion.
+Safety checks: SHA-256 of the sample and of every source file before and after; 50 pages exactly;
+any text outside the page stops the script. The "Verdict" box is left empty for the author.
+作用：支持 Task 1 要求的 50 条事实人工核对。checks.py 抽样并写出 output/checks/fact_verification_sample.csv；
+本脚本把 50 行中的每一行做成一页 A4，把图谱中的事实和被引用的来源行并排显示，供作者判断。
+输入：样本 CSV、raw_data/Kelmarsh_SCADA_2021_4456/*.csv、data/manual_signal_component.csv。
+输出：output/checks/manual_evidence/ 下的 fact_01.png 至 fact_50.png、manual_evidence.pdf（50 页）和
+evidence_index.json（文件哈希、显示的字段、发现的文本差异）。
+为什么不依赖 build.py：如果核对时复用建图程序的读取代码，读取代码中的错误会“自己证明自己”。这里按字节
+读取文件，按物理行计数（包括注释行），字段按原样显示，不做数值转换。
+安全检查：运行前后都计算样本和每个来源文件的 SHA-256；必须恰好 50 页；任何文字超出页面都会停止脚本。
+“Verdict” 框留空，由作者填写。
 """
 
 from __future__ import annotations
@@ -38,6 +59,9 @@ LEADING = 14
 WRAP_WIDTH = 81
 
 
+# digest: SHA-256 read in 1 MB blocks (the SCADA files are ~180 MB); used to prove the inputs did
+# not change while the pages were made.
+# digest：按 1 MB 分块计算 SHA-256（SCADA 文件约 180 MB），用于证明制作页面期间输入文件没有变化。
 def digest(path: Path) -> str:
     result = hashlib.sha256()
     with path.open("rb") as stream:
@@ -47,8 +71,10 @@ def digest(path: Path) -> str:
 
 
 def source_path(filename: str) -> Path:
-    # Only the two explicitly authorized source locations are used.
-    # 仅从明确指定的两个来源目录读取。
+    # Only the two explicitly authorized source locations are used. A name with a path part
+    # ("../x.csv") or an unknown prefix is refused, so the sample sheet cannot point elsewhere.
+    # 仅从明确指定的两个来源目录读取。带路径部分的名称（"../x.csv"）或未知前缀都会被拒绝，
+    # 样本表因此无法指向其他文件。
     if Path(filename).name != filename or "/" in filename or "\\" in filename:
         raise ValueError(f"Expected a source basename, received {filename!r}")
     if filename == "manual_signal_component.csv":
@@ -110,6 +136,10 @@ def csv_tokens(line: str) -> tuple[list[str], list[str]]:
     return decoded, tokens
 
 
+# requested_columns("column 1 (Date and time) | column 213 (Rotor speed (RPM))") -> [1, 213].
+# Columns are 1-based, as in Excel and in the sample sheet; duplicates are removed in order.
+# requested_columns("column 1 (Date and time) | column 213 (Rotor speed (RPM))") -> [1, 213]。
+# 列号从 1 开始，与 Excel 和样本表一致；去重并保持顺序。
 def requested_columns(description: str) -> list[int]:
     columns = [int(value) for value in re.findall(r"\bcolumn\s+(\d+)\b", description)]
     if not columns or any(column < 1 for column in columns):
@@ -119,6 +149,12 @@ def requested_columns(description: str) -> list[int]:
 
 def raw_claim(row: dict[str, str], values: list[str], header: list[str]) -> str:
     """Spell the claim using source strings; compare text without a tolerance. / 用来源字段的原始字符串表达图谱事实，并按文本逐字比较。"""
+    # The claim is rebuilt from the raw field text in the same wording as checks.py, e.g.
+    # "Kelmarsh 6 @ 2021-02-05 08:30:00 Drive train acceleration = 6.24...". If it differs from the
+    # sample's graph_claim, the difference is listed for the author; it is not decided here.
+    # 用原始字段文本按 checks.py 的措辞重新拼出事实，例如
+    # “Kelmarsh 6 @ 2021-02-05 08:30:00 Drive train acceleration = 6.24...”。与样本中的 graph_claim
+    # 不同时，把差异列给作者，这里不做判定。
     relationship = row["relationship"]
     filename = row["source_file"]
     if relationship == "MEASURES_ON":
@@ -143,6 +179,18 @@ def raw_claim(row: dict[str, str], values: list[str], header: list[str]) -> str:
     raise ValueError(f"Unexpected relationship: {relationship}")
 
 
+# collect_facts(sample rows) -> (facts, sources). For each file, the cited lines plus the header
+# line are read in one pass. Header line: 1 in the manual table, 10 in both Kelmarsh exports
+# (9 '#' metadata lines come first; checked against the files: Status and Turbine_Data of turbines
+# 1 and 6 all have the header on line 10). Fields shown: all columns of the manual table; columns
+# 1, 4, 5, 6 (start, status, code, message) of a Status row; the timestamp and the cited signal
+# column of a SCADA row. A missing file, line or header is recorded as a lookup issue and the
+# page is still drawn, so a problem is visible instead of silently skipped.
+# collect_facts(样本行) -> (事实, 来源)。每个文件只读一遍，取出被引用的行和表头行。表头行：人工映射表
+# 为第 1 行，两种 Kelmarsh 导出文件都是第 10 行（前面是 9 行 '#' 元数据；已对照文件核实，风机 1 和 6 的
+# Status 与 Turbine_Data 表头都在第 10 行）。显示的字段：人工映射表显示全部列；Status 行显示第 1、4、5、6 列
+# （开始时间、状态、代码、消息）；SCADA 行显示时间戳和被引用的信号列。文件、行或表头缺失时记为查找问题，
+# 页面照样生成，问题因此清楚可见，而不是被静默跳过。
 def collect_facts(rows: list[dict[str, str]]) -> tuple[list[dict], dict]:
     wanted_by_file = defaultdict(set)
     for row in rows:
@@ -234,6 +282,9 @@ def collect_facts(rows: list[dict[str, str]]) -> tuple[list[dict], dict]:
     return facts, sources
 
 
+# wrapped: breaks long lines for display only and checks that joining the pieces gives back exactly
+# the original characters (no space is dropped, no character changed).
+# wrapped：只为显示而折行，并检查把各段拼回后与原字符完全相同（不丢空格，不改字符）。
 def wrapped(text: str) -> list[str]:
     wrapper = textwrap.TextWrapper(
         width=WRAP_WIDTH, expand_tabs=False, replace_whitespace=False,
@@ -248,6 +299,11 @@ def wrapped(text: str) -> list[str]:
     return lines
 
 
+# draw_fact: one A4 page (595 x 842 pt) drawn with matplotlib in a monospaced font: claim, file and
+# line, the cited fields in a framed box as "[column] header -> raw text", the full row for the
+# manual table, the first 200 characters of the raw line, and an empty verdict box at the bottom.
+# draw_fact：用 matplotlib 以等宽字体画一页 A4（595 × 842 点）：事实、文件和行号、带框的引用字段
+# （“[列号] 表头 -> 原文”）、人工映射表的整行、原始行的前 200 个字符，以及底部留空的判定框。
 def draw_fact(fact: dict):
     fig = plt.figure(figsize=(PAGE_W / 72, PAGE_H / 72), facecolor="white")
     ax = fig.add_axes([0, 0, 1, 1])
@@ -323,6 +379,9 @@ def draw_fact(fact: dict):
 
 
 def main() -> None:
+    # Exactly 50 rows are expected (SAMPLE_SIZE in checks.py); utf-8-sig removes the BOM that
+    # checks.py writes for Excel.
+    # 期望恰好 50 行（checks.py 中的 SAMPLE_SIZE）；utf-8-sig 去掉 checks.py 为 Excel 写入的 BOM。
     sample_bytes = SAMPLE.read_bytes()
     sample_hash = hashlib.sha256(sample_bytes).hexdigest()
     with io.StringIO(sample_bytes.decode("utf-8-sig"), newline="") as stream:

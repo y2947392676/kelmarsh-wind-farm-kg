@@ -12,6 +12,11 @@ SELECT ?event_id ?status ?code ?message ?event_line
 WHERE {
 # Query parameters / 查询参数
   VALUES (?turbineId ?eventStart) { ("turbine:Kelmarsh_6" "2021-02-05T08:40:36Z"^^xsd:dateTime) }  # parameters
+  # Exact match on the start time (typed xsd:dateTime, UTC). With the example it returns two rows,
+  # event:Kelmarsh_6:L863 (1050) and event:Kelmarsh_6:L864 (3570); ORDER BY ?event_line makes the
+  # lower line "the first alarm of that second", the rule used when no event id is given.
+  # 按开始时间精确匹配（带类型的 xsd:dateTime，UTC）。示例返回两行：event:Kelmarsh_6:L863（1050）和
+  # event:Kelmarsh_6:L864（3570）；ORDER BY ?event_line 使行号小的成为“该秒的第一条告警”，没有给出事件 ID 时就按此规则选取。
   ?t dcterms:identifier ?turbineId ;
      km:hasEvent ?e .
   ?e km:start ?eventStart ;

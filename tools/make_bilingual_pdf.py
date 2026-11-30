@@ -7,6 +7,15 @@ starts at the same height as the English text.
 Usage:  python tools/make_bilingual_pdf.py   ->  TASK1_REPORT_EN_ZH.pdf
 
 生成横向 A3 英中对照报告，将两份 Markdown 中相同位置的段落、标题、表格、插图和列表逐行对齐。
+
+It reuses make_pdf.py (same CSS, contents and printing loop) and adds the two-column layout. The
+pairing is positional, so both files must have the same structure: same number of headings and
+blocks, and block i must be the same kind in both (heading, table, figure, code or list item). Any
+mismatch stops the script with the block number and the first characters of both blocks, so a
+missing or extra paragraph in the translation is found before printing.
+它复用 make_pdf.py（同样的 CSS、目录和打印循环），只增加两栏布局。配对按位置进行，因此两份文件
+结构必须相同：标题数和块数相同，第 i 块在两边是同一种类型（标题、表格、插图、代码或列表项）。
+任何不一致都会停止脚本，并给出块编号和两边块的开头，翻译中漏掉或多出的段落在打印前就能发现。
 """
 import re
 
@@ -96,6 +105,11 @@ def main():
     print(f"saved {PDF}")
 
 
+# pair_rows(English blocks, Chinese blocks) -> HTML rows, one <tr> per pair. kind() reads the
+# Markdown type from the first characters ("## ", "|", "![", "```", "- " or plain text); nested
+# list items keep their level (lvl1 = indented sub-item).
+# pair_rows(英文块, 中文块) -> HTML 行，每对一个 <tr>。kind() 根据开头字符判断 Markdown 类型
+# （"## "、"|"、"!["、"```"、"- " 或普通段落）；嵌套列表项保留层级（lvl1 为缩进的子条目）。
 def pair_rows(en, zh) -> str:
     if len(en) != len(zh):
         raise SystemExit(f"block count differs: English {len(en)}, Chinese {len(zh)}")

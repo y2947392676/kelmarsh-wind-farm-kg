@@ -64,6 +64,12 @@ kms:EventCodeShape a sh:NodeShape ;
                   sh:message "Each code has exactly one message text." ] ;
     sh:property [ sh:path skos:inScheme ; sh:hasValue km:StatusCodeScheme ] .
 
+# Event: id pattern event:Kelmarsh_<turbine>:L<Status line> (the line makes alarms in the same second
+# distinct), start/end as xsd:dateTime in UTC, duration "h:mm:ss" as in the CSV, status only Stop or
+# Warning, exactly one code and exactly one turbine (inversePath: the turbine points to the event).
+# 事件：ID 格式为 event:Kelmarsh_<风机>:L<Status 行号>（行号使同一秒的告警互不相同）；开始/结束为 UTC 的
+# xsd:dateTime；时长为 CSV 中的 "h:mm:ss"；状态只能是 Stop 或 Warning；恰好一个代码、恰好属于一台风机
+# （inversePath：由风机指向事件）。
 kms:EventShape a sh:NodeShape ;
     sh:targetClass km:Event ;
     sh:property kms:derivedFromOneRow ;
@@ -79,6 +85,10 @@ kms:EventShape a sh:NodeShape ;
     sh:property [ sh:path [ sh:inversePath km:hasEvent ] ; sh:minCount 1 ; sh:maxCount 1 ; sh:class km:Turbine ;
                   sh:message "Each event belongs to exactly one existing Turbine (HAS_EVENT)." ] .
 
+# Observation: one numeric value (xsd:double), one UTC time, one signal, one turbine. A missing CSV
+# cell never becomes an Observation, so "minCount 1" on the value is always expected to hold.
+# 观测：一个数值（xsd:double）、一个 UTC 时间、一个信号、一台风机。CSV 中的空单元格不会变成观测，
+# 因此数值上的 “minCount 1” 应当始终成立。
 kms:ObservationShape a sh:NodeShape ;
     sh:targetClass km:Observation ;
     sh:property kms:derivedFromOneRow ;
