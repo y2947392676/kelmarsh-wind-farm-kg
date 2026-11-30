@@ -5,6 +5,8 @@ block at the same position in TASK1_REPORT_ZH.md and printed in one row, so the 
 starts at the same height as the English text.
 
 Usage:  python tools/make_bilingual_pdf.py   ->  TASK1_REPORT_EN_ZH.pdf
+
+生成横向 A3 英中对照报告，将两份 Markdown 中相同位置的段落、标题、表格、插图和列表逐行对齐。
 """
 import re
 
@@ -35,7 +37,7 @@ img[alt="Q3 window"] { width: 85%; }
 
 
 def blocks(text: str) -> list[tuple[int, str]]:
-    """Split markdown at blank lines; split lists further into one block per item."""
+    """Split markdown at blank lines; split lists further into one block per item. / 按空行切分 Markdown，再把列表切分成独立条目。"""
     out = []
     for blk in re.split(r"\n\s*\n", text.strip()):
         if blk.startswith("```") or not blk.lstrip().startswith("- "):
@@ -45,7 +47,7 @@ def blocks(text: str) -> list[tuple[int, str]]:
             m = re.match(r"( *)- (.*)", line)
             if m:
                 out.append((len(m.group(1)) // 2, "- " + m.group(2)))
-            else:  # continuation line of the current item
+            else:  # continuation line of the current item / 当前条目的续行。
                 lvl, cur = out[-1]
                 out[-1] = (lvl, cur + " " + line.strip())
     return out
@@ -61,11 +63,13 @@ def main():
     if len(en_heads) != len(zh_heads):
         raise SystemExit("English and Chinese headings differ in number")
     # the title block goes above the contents; everything else follows on the next page
+    # 标题块放在目录上方，其余内容从下一页开始。
     en_head, en_rest = en_md.split(TOC_MARK)
     zh_head, zh_rest = zh_md.split(TOC_MARK)
     top = pair_rows(blocks(en_head), blocks(zh_head))
     body = pair_rows(blocks(en_rest), blocks(zh_rest))
     # heading anchors: headings in the English column get en-n, in the Chinese column zh-n
+    # 英文栏和中文栏的标题分别使用 en-n 和 zh-n 锚点。
     en_n = zh_n = 1
     parts, body, side = re.split(r"(<td class='(?:en|zh)(?: lvl1)?'>)", body), "", None
     for p in parts:

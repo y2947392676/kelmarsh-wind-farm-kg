@@ -7,6 +7,7 @@
 # Path: Event <-km:hasEvent- Turbine <-sosa:hasFeatureOfInterest- Observation
 #       -sosa:observedProperty-> Signal, observations filtered by the event start time.
 # The window is a time association only, not a cause.
+# Q3 以 Kelmarsh 6 的 L842 告警为例，按长表格式查询起点前 60 分钟到后 30 分钟的 13 个信号。
 PREFIX km:      <https://github.com/y2947392676/kelmarsh-wind-farm-kg/ontology#>
 PREFIX sosa:    <http://www.w3.org/ns/sosa/>
 PREFIX prov:    <http://www.w3.org/ns/prov#>
@@ -17,7 +18,10 @@ PREFIX xsd:     <http://www.w3.org/2001/XMLSchema#>
 
 SELECT ?time ?signal ?unit ?value ?source_line ?event_id ?status ?code ?message ?event_line ?eventStart
 WHERE {
+# Query parameters / 查询参数
   VALUES (?event_id ?before ?after) { ("event:Kelmarsh_6:L842" "PT60M"^^xsd:dayTimeDuration "PT30M"^^xsd:dayTimeDuration) }  # parameters
+  # 1. the alarm, found by its id (unique even when several alarms share the start second)
+  # 1. 按 ID 找到告警（同一秒有多条告警时 ID 仍唯一）
   ?e dcterms:identifier ?event_id ;
      km:start ?eventStart ;
      km:status ?status ;
@@ -26,6 +30,10 @@ WHERE {
   ?t km:hasEvent ?e .
   ?c km:code ?code ;
      skos:prefLabel ?message .
+  # 2. every observation of the same turbine, with its signal and its SCADA source line.
+  #    A missing value has no Observation, so it simply has no row here (the web app shows a gap).
+  # 2. 同一风机的所有观测，带信号和 SCADA 来源行。缺失值没有观测节点，这里就没有对应行
+  #    （网页图表上显示为断开）。
   ?o sosa:hasFeatureOfInterest ?t ;
      sosa:resultTime ?time ;
      sosa:observedProperty ?s ;
@@ -33,6 +41,10 @@ WHERE {
      prov:wasDerivedFrom/km:sourceLine ?source_line .
   ?s rdfs:label ?signal ;
      km:unit ?unit .
+  # Window: both ends included. xsd:dateTime minus/plus xsd:dayTimeDuration is SPARQL 1.1 date
+  # arithmetic, so a window that crosses midnight works. All times are UTC ("Z").
+  # 时间窗两端都包含。xsd:dateTime 加减 xsd:dayTimeDuration 是 SPARQL 1.1 的时间运算，
+  # 跨午夜的时间窗也能正确处理。所有时间都是 UTC（“Z”）。
   FILTER(?time >= ?eventStart - ?before && ?time <= ?eventStart + ?after)
 }
 ORDER BY ?time ?signal

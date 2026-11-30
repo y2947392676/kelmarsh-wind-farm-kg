@@ -4,6 +4,8 @@ Run with ``python tools/make_manual_evidence.py``. This standalone reader uses n
 project modules, pandas, or numerical conversions of source values. It never
 writes to the sample CSV, source files, reports, or existing checking scripts.
 Literal text differences are listed as review aids, never as human verdicts.
+
+为作者的人工复核渲染引用的物理来源行。独立读取原始字段文本，不写入样本表、原始数据或查询结果。
 """
 
 from __future__ import annotations
@@ -25,11 +27,11 @@ from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.patches import Rectangle
 
 
-ROOT = Path(__file__).resolve().parents[1]   # repository root (this script is in tools/)
+ROOT = Path(__file__).resolve().parents[1]   # repository root (this script is in tools/) / 从 tools/ 下的当前脚本定位仓库根目录。
 SAMPLE = ROOT / "output/checks/fact_verification_sample.csv"
 RAW_ROOT = ROOT / "raw_data/Kelmarsh_SCADA_2021_4456"
 OUTPUT = ROOT / "output/checks/manual_evidence"
-PAGE_W, PAGE_H = 595.276, 841.890  # A4, points
+PAGE_W, PAGE_H = 595.276, 841.890  # A4, points / A4 页面尺寸，单位为点。
 MARGIN = 38
 FONT_SIZE = 10
 LEADING = 14
@@ -46,6 +48,7 @@ def digest(path: Path) -> str:
 
 def source_path(filename: str) -> Path:
     # Only the two explicitly authorized source locations are used.
+    # 仅从明确指定的两个来源目录读取。
     if Path(filename).name != filename or "/" in filename or "\\" in filename:
         raise ValueError(f"Expected a source basename, received {filename!r}")
     if filename == "manual_signal_component.csv":
@@ -56,12 +59,13 @@ def source_path(filename: str) -> Path:
 
 
 def physical_lines(path: Path, wanted: set[int]) -> dict[int, str]:
-    """Count every physical line, including all comments and header lines."""
+    """Count every physical line, including all comments and header lines. / 按物理行计数，包括文件注释和表头。"""
     if not path.is_file():
         return {}
     found = {}
     # Binary iteration counts literal LF-terminated file lines; no CSV rows are
     # skipped and no universal-newline or numeric conversion is performed.
+    # 以二进制按 LF 逐行读取，保留所有行及原始数字表示。
     with path.open("rb") as stream:
         for number, raw in enumerate(stream, 1):
             if number in wanted:
@@ -81,6 +85,8 @@ def csv_tokens(line: str) -> tuple[list[str], list[str]]:
     csv.reader supplies header names and strings for literal comparisons. The
     small delimiter scanner retains CSV quotes and doubled quotes for display.
     No field is stripped, rounded, parsed as a number, or reformatted.
+
+    返回解码后的字段和原样的 CSV 字段文本，保留引号和转义引号供比对。
     """
     decoded = next(csv.reader([line], strict=True))
     tokens = []
@@ -112,7 +118,7 @@ def requested_columns(description: str) -> list[int]:
 
 
 def raw_claim(row: dict[str, str], values: list[str], header: list[str]) -> str:
-    """Spell the claim using source strings; compare text without a tolerance."""
+    """Spell the claim using source strings; compare text without a tolerance. / 用来源字段的原始字符串表达图谱事实，并按文本逐字比较。"""
     relationship = row["relationship"]
     filename = row["source_file"]
     if relationship == "MEASURES_ON":
@@ -303,6 +309,7 @@ def draw_fact(fact: dict):
     text_block(fact["image"], PAGE_H - 28, size=8)
 
     # Check every rendered line before saving, including long field values.
+    # 保存前检查每一行的渲染效果，包括很长的字段值。
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
     bounds = fig.bbox

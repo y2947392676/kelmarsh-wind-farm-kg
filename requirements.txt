@@ -1,13 +1,16 @@
 # Python 3.11 or newer (tested with Python 3.13.9). Only Python packages are listed here.
-pandas>=2.2      # tested with 2.3.3
-networkx>=3.3    # tested with 3.5
-tabulate         # Markdown tables in output/results/results.md
+# 需要 Python 3.11 或更高版本，已在 3.13.9 测试；此处仅列 Python 包。
+pandas>=2.2      # tested with 2.3.3 / 已用 2.3.3 测试。
+networkx>=3.3    # tested with 3.5 / 已用 3.5 测试。
+tabulate         # Markdown tables in output/results/results.md / 用于生成查询结果报告中的 Markdown 表格。
 # RDF version (export_rdf.py, sparql_queries.py, validate_shacl.py)
-rdflib>=7.0      # tested with 7.6.0; Turtle sample and SHACL input
-pyoxigraph>=0.5  # tested with 0.5.13; SPARQL 1.1 store (in memory, no server needed)
-pyshacl>=0.30    # tested with 0.40.2; W3C SHACL validation
-pytest>=8        # tests/ ; tested with 8.4.2
+# RDF 导出、SPARQL 查询和 SHACL 校验所需依赖。
+rdflib>=7.0      # tested with 7.6.0; Turtle sample and SHACL input / 已用 7.6.0 测试；用于 Turtle 样例和 SHACL 输入。
+pyoxigraph>=0.5  # tested with 0.5.13; SPARQL 1.1 store (in memory, no server needed) / 已用 0.5.13 测试；提供无需服务器的内存 SPARQL 1.1 存储。
+pyshacl>=0.30    # tested with 0.40.2; W3C SHACL validation / 已用 0.40.2 测试；执行 W3C SHACL 校验。
+pytest>=8        # tests/ ; tested with 8.4.2 / 用于 tests/ 中的测试；已用 8.4.2 测试。
 # Report tools in tools/ only
-matplotlib       # tools/make_figures.py
-markdown         # tools/make_pdf.py (also needs Microsoft Edge or Google Chrome installed)
-pymupdf          # tools/make_pdf.py: page numbers for the contents
+# 以下依赖仅供 tools/ 下的报告脚本使用。
+matplotlib       # tools/make_figures.py / 用于生成报告插图。
+markdown         # tools/make_pdf.py (also needs Microsoft Edge or Google Chrome installed) / 用于生成 PDF；系统还需安装 Microsoft Edge 或 Google Chrome。
+pymupdf          # tools/make_pdf.py: page numbers for the contents / 用于读取 PDF 页码以生成目录。

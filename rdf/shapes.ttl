@@ -5,6 +5,7 @@
 #   - every node and every manual relationship has exactly one source row (prov:wasDerivedFrom)
 #   - identifiers follow the id scheme (sh:pattern)
 # Run: python validate_shacl.py
+# 用 SHACL 以标准形式检查 Task 1 的必要属性、数据类型和关系端点。
 
 @prefix sh:      <http://www.w3.org/ns/shacl#> .
 @prefix km:      <https://github.com/y2947392676/kelmarsh-wind-farm-kg/ontology#> .
@@ -18,6 +19,7 @@
 @prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
 
 # ---------------------------------------------------------------- reusable property shapes
+# 可复用的属性形状
 kms:derivedFromOneRow
     sh:path prov:wasDerivedFrom ;
     sh:minCount 1 ; sh:maxCount 1 ;
@@ -29,6 +31,7 @@ kms:oneLabel
     sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string .
 
 # ---------------------------------------------------------------- node shapes
+# 节点形状
 kms:TurbineShape a sh:NodeShape ;
     sh:targetClass km:Turbine ;
     sh:property kms:derivedFromOneRow , kms:oneLabel ;
@@ -95,6 +98,7 @@ kms:SourceRowShape a sh:NodeShape ;
     sh:property [ sh:path km:sourceLine ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:positiveInteger ] .
 
 # A manual MEASURES_ON link, reified so that it can carry its own source row and justification.
+# 将人工 MEASURES_ON 关系表示为可附带来源行与判断依据的资源。
 kms:MeasuresOnLinkShape a sh:NodeShape ;
     sh:targetClass rdf:Statement ;
     sh:property kms:derivedFromOneRow ;

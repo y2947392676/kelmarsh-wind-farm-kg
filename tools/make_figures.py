@@ -1,12 +1,14 @@
 """Figures for the Task 1 report (black and white). Run after build.py and queries.py.
 
 Usage:  python tools/make_figures.py   -> figures/schema.png, figures/q3_window.png
+
+在构建及执行查询后绘制 Task 1 报告的黑白插图。
 """
 import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # kg_common is in the repository root
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # kg_common is in the repository root / kg_common 位于仓库根目录。
 
 import matplotlib
 matplotlib.use("Agg")
@@ -22,7 +24,8 @@ summary = json.loads((OUT_DIR / "build_summary.json").read_text(encoding="utf-8"
 NB, EB = summary["nodes_by_type"], summary["edges_by_type"]
 
 # ---------------------------------------------------------------- schema
-boxes = {  # name: (x, y, property line)
+# 图谱模式
+boxes = {  # name: (x, y, property line) / 每个名称对应横纵坐标及属性文本。
     "Turbine": (0.5, 0.8, "name, model"),
     "Event": (0.18, 0.47, "start, end, status"),
     "EventCode": (0.18, 0.12, "code, message"),
@@ -61,6 +64,7 @@ fig.savefig(FIG / "schema.png", dpi=200)
 plt.close(fig)
 
 # ---------------------------------------------------------------- Q3 window
+# Q3 时间窗
 q3 = pd.read_csv(OUT_DIR / "results" / "q3_kelmarsh6_2021-02-05_0833.csv", encoding="utf-8-sig")
 q2 = pd.read_csv(OUT_DIR / "results" / "q2_code1050.csv", encoding="utf-8-sig")
 t = pd.to_datetime(q3["time"])
@@ -82,9 +86,13 @@ fig.tight_layout()
 fig.savefig(FIG / "q3_window.png", dpi=200)
 plt.close(fig)
 # ---------------------------------------------------------------- query paths (Q1-Q3)
+# Q1 至 Q3 的查询路径
 def draw_path(fname, boxes, arrows, start, notes):
     """boxes: list of (node type, [id lines], count line); arrows: (from, to, relationship),
-    drawn in the stored edge direction; start: index of the box where the query starts."""
+    drawn in the stored edge direction; start: index of the box where the query starts.
+
+    节点框包含类型、示例标识符和数量；箭头按实际存储方向绘制，另标记查询起点。
+    """
     n = len(boxes)
     fig, ax = plt.subplots(figsize=(8.0, 2.4))
     ax.set_xlim(0, n); ax.set_ylim(-0.62, 1.12); ax.axis("off")

@@ -2,6 +2,7 @@
 # Example: gearbox measurements of Kelmarsh 6 on 2021-02-05.
 # Path (3 relationships): Component <-km:measuresOn- Signal <-sosa:observedProperty- Observation
 #                         -sosa:hasFeatureOfInterest-> Turbine
+# Q1 查询告警日的部件测量值。示例沿部件、信号、观测查到 Kelmarsh 6 在 2021-02-05 的齿轮箱数据。
 PREFIX km:      <https://github.com/y2947392676/kelmarsh-wind-farm-kg/ontology#>
 PREFIX sosa:    <http://www.w3.org/ns/sosa/>
 PREFIX prov:    <http://www.w3.org/ns/prov#>
@@ -10,6 +11,7 @@ PREFIX rdfs:    <http://www.w3.org/2000/01/rdf-schema#>
 
 SELECT ?turbine ?time ?signal ?value ?unit ?component ?source_file ?source_line
 WHERE {
+# Query parameters / 查询参数
   VALUES (?turbineId ?day ?componentId) { ("turbine:Kelmarsh_6" "2021-02-05" "component:gearbox") }  # parameters
   ?t dcterms:identifier ?turbineId ;
      rdfs:label ?turbine .
@@ -24,6 +26,11 @@ WHERE {
      prov:wasDerivedFrom ?row .
   ?row km:sourceFile ?source_file ;
        km:sourceLine ?source_line .
+  # The day filter compares the text "2021-02-05T..." with the day prefix: simple and exact for
+  # whole UTC days. A day that was not loaded gives no rows; sparql_queries/queries tell the two
+  # cases (not loaded / missing) apart outside the query.
+  # 日期过滤用 "2021-02-05T..." 文本的前缀比较，对整天的 UTC 日期简单且精确。未载入的日期
+  # 不返回任何行；“未载入/缺失”两种情况在查询之外区分。
   FILTER(STRSTARTS(STR(?time), ?day))
   BIND(STRAFTER(?componentId, "component:") AS ?component)
 }

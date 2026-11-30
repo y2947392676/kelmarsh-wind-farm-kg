@@ -2,6 +2,26 @@
 
 Usage:  python checks.py
 Output: output/checks/check_report.md, output/checks/fact_verification_sample.csv
+
+运行 Task 1 图谱检查，生成检查报告和事实抽样表。
+
+What is checked and why (these are the Task 1 quality requirements):
+  check_nodes        every node has a known type, the right id prefix, its required properties
+                     and its provenance (source_file, source_line)
+  check_edges        every edge type is allowed between these two node types and has provenance
+  check_cardinality  an Observation belongs to exactly 1 turbine and 1 signal; an Event to exactly
+                     1 turbine and 1 code (otherwise a query could return a value twice)
+  check_idempotency  rebuilding from the raw files gives the same graph, property by property,
+                     and importing the Status files again adds nothing
+  sample_facts       50 facts drawn at random (fixed seed) and re-read from the cited CSV line;
+                     the author then fills human_verdict after opening the original file
+检查什么、为什么（对应 Task 1 的质量要求）：
+  check_nodes：每个节点类型已知、ID 前缀正确、必填属性齐全、带来源（source_file、source_line）；
+  check_edges：每条边的类型在这两种节点之间是允许的，并且带来源；
+  check_cardinality：每个观测恰好属于 1 台风机和 1 个信号，每个事件恰好属于 1 台风机和 1 个代码
+                     （否则查询可能把同一个值返回两次）；
+  check_idempotency：从原始文件重建得到逐属性相同的图，再次导入 Status 文件不会增加任何内容；
+  sample_facts：用固定随机种子抽 50 条事实，回读引用的 CSV 行；作者打开原始文件后填写 human_verdict。
 """
 from __future__ import annotations
 
@@ -17,10 +37,15 @@ from kg_common import (DATA_DIR, EDGE_SCHEMA, ID_PREFIX, MANUAL_TABLE, NODE_SCHE
                        load_graph)
 
 CHECK_DIR = OUT_DIR / "checks"
+# Fixed seed: the same 50 facts are drawn every run, so the author's manual verdicts stay
+# attached to the same rows when the checks are re-run.
+# 固定随机种子：每次运行都抽到同样的 50 条事实，重新运行检查时作者的人工判定仍对应原来的行。
 SAMPLE_SIZE = 50
 SEED = 42
 
 
+# check_nodes(G) -> list of (node id, problem). An empty list means the node layer is valid.
+# check_nodes(G) -> (节点 ID, 问题) 列表；列表为空表示节点层全部合法。
 def check_nodes(G):
     problems = []
     for nid, d in G.nodes(data=True):
@@ -36,6 +61,10 @@ def check_nodes(G):
     return problems
 
 
+# check_edges(G) -> list of (source, relationship, target, problem). The edge key must equal its
+# type (that is how build.py prevents duplicate edges), so a mismatch is reported too.
+# check_edges(G) -> (起点, 关系, 终点, 问题) 列表。边的 key 必须等于其类型（build.py 靠这一点
+# 防止重复边），不一致也会报告。
 def check_edges(G):
     problems = []
     for u, v, k, d in G.edges(keys=True, data=True):
@@ -51,7 +80,7 @@ def check_edges(G):
 
 
 def check_cardinality(G):
-    """Every Observation: 1 turbine, 1 signal. Every Event: 1 turbine, 1 code."""
+    """Every Observation: 1 turbine, 1 signal. Every Event: 1 turbine, 1 code. / 每条观测连接一台风机和一个信号；每个事件连接一台风机和一个代码。"""
     bad = Counter()
     for nid, d in G.nodes(data=True):
         if d["type"] == "Observation":
@@ -68,16 +97,22 @@ def check_cardinality(G):
 
 
 def check_idempotency(G_saved):
-    """Rebuild from the raw files twice; re-import events into an already built graph."""
+    """Rebuild from the raw files twice; re-import events into an already built graph. / 从原始文件重建两次，并对已建好的图再导入一次事件。"""
+    # Needs the raw data (it rebuilds from the CSV files). Returns a dict that goes verbatim
+    # into the "Repeated import" section of check_report.md. Expected values: all True / 0, and
+    # the node and edge counts unchanged after the second import.
+    # 需要原始数据（会从 CSV 重建）。返回的字典原样写进 check_report.md 的“重复导入”一节。
+    # 期望结果：全部为 True 或 0，第二次导入前后节点数和边数不变。
     b, _ = build()
     same_nodes = set(b.G.nodes) == set(G_saved.nodes)
     same_edges = (set(b.G.edges(keys=True)) == set(G_saved.edges(keys=True)))
     # compare every property, not only the id sets
+    # 比较各项属性及 ID 集合。
     node_attr_diff = sum(1 for n, d in b.G.nodes(data=True) if G_saved.nodes.get(n) != d) if same_nodes else None
     edge_attr_diff = (sum(1 for u, v, k, d in b.G.edges(keys=True, data=True)
                           if G_saved.edges[u, v, k] != d) if same_edges else None)
     n0, e0 = b.G.number_of_nodes(), b.G.number_of_edges()
-    load_events(b)  # second import of the same Status files
+    load_events(b)  # second import of the same Status files / 再次导入相同的 Status 文件。
     return {"rebuild_identical_nodes": same_nodes, "rebuild_identical_edges": same_edges,
             "rebuild_nodes_with_different_properties": node_attr_diff,
             "rebuild_edges_with_different_properties": edge_attr_diff,
@@ -86,6 +121,9 @@ def check_idempotency(G_saved):
             "conflicts_after_reimport": len(b.log["node_conflicts"])}
 
 
+# read_lines(path, line numbers) -> {line number: raw text}. Reads the file once and stops as
+# soon as all wanted lines are found (the SCADA files are large).
+# read_lines(路径, 行号集合) -> {行号: 原始文本}。只读一遍文件，找齐所需行后立即停止（SCADA 文件很大）。
 def read_lines(path, wanted: set[int]) -> dict[int, str]:
     out = {}
     with open(path, encoding="utf-8") as fh:
@@ -98,11 +136,16 @@ def read_lines(path, wanted: set[int]) -> dict[int, str]:
 
 
 def sample_facts(G):
-    """Stratified random sample of graph facts, each re-read from the cited source line."""
+    """Stratified random sample of graph facts, each re-read from the cited source line. / 分层随机抽取图谱事实，逐条回读引用的源数据行。"""
     rng = random.Random(SEED)
     by_type = defaultdict(list)
     for u, v, k, d in G.edges(keys=True, data=True):
         by_type[k].append((u, v, d))
+    # Stratified: each relationship type gets a fixed share, so the rare types (11 MEASURES_ON)
+    # are checked too instead of being drowned by 413,879 observations. Edges are sorted first
+    # so the sample does not depend on the insertion order.
+    # 分层抽样：每种关系固定抽若干条，稀有类型（11 条 MEASURES_ON）也能被检查到，不会被
+    # 41.4 万条观测淹没。抽样前先排序，使结果与插入顺序无关。
     plan = {"HAS_OBSERVATION": 25, "HAS_EVENT": 10, "HAS_CODE": 10, "MEASURES_ON": 5}
     facts = []
     for rel, n in plan.items():
@@ -117,6 +160,11 @@ def sample_facts(G):
         path = MANUAL_TABLE if fname == MANUAL_TABLE.name else DATA_DIR / fname
         raw[fname] = read_lines(path, lines)
 
+    # For each fact: parse the cited line and compare the field(s) that the fact claims.
+    # auto_match is the machine comparison; human_verdict / human_note are left empty for the
+    # author (the report counts both separately).
+    # 对每条事实：解析引用的行，比较事实所声称的字段。auto_match 是机器比较结果；
+    # human_verdict / human_note 留空由作者填写（报告分别统计两者）。
     rows = []
     for rel, u, v, d in facts:
         line = raw[d["source_file"]][int(d["source_line"])]
@@ -139,7 +187,7 @@ def sample_facts(G):
             claim = f"event {u} has code {c['code']} '{c['message']}'"
             ok = int(fields[4]) == c["code"] and fields[5] == c["message"]
             where, shown = "column 5 (Code) | column 6 (Message)", f"{fields[4]} | {fields[5]}"
-        else:  # MEASURES_ON, manual table
+        else:  # MEASURES_ON, manual table / 人工映射表中的 MEASURES_ON 关系。
             claim = f"{u} MEASURES_ON {v}"
             ok = fields[1] == u and fields[2] == v
             where = "column 2 (signal_id) | column 3 (component_id) | column 5 (justification)"
@@ -152,6 +200,10 @@ def sample_facts(G):
     return pd.DataFrame(rows)
 
 
+# statistics(G) -> observations per signal, events per (turbine, status), missing slots per
+# signal (from build_log/missing_values.csv). Used for the tables in check_report.md.
+# statistics(G) -> 每个信号的观测数、每个（风机, 状态）的事件数、每个信号的缺失数
+# （来自 build_log/missing_values.csv），用于 check_report.md 中的表格。
 def statistics(G):
     obs_per_signal = Counter()
     for nid, d in G.nodes(data=True):
@@ -172,8 +224,11 @@ def main():
     node_p, edge_p, card = check_nodes(G), check_edges(G), check_cardinality(G)
     idem = check_idempotency(G)
     sample = sample_facts(G)
+    # Merge on (relationship, claim, file, line): re-running the checks must not erase the
+    # manual verdicts that are already in the CSV.
+    # 按（关系, 事实, 文件, 行号）合并：重新运行检查不能抹掉 CSV 中已有的人工判定。
     old_path = CHECK_DIR / "fact_verification_sample.csv"
-    if old_path.exists():  # never overwrite verdicts a person already entered
+    if old_path.exists():  # never overwrite verdicts a person already entered / 保留已人工填写的判定。
         old = pd.read_csv(old_path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
         key = ["relationship", "graph_claim", "source_file", "source_line"]
         sample["source_line"] = sample["source_line"].astype(str)

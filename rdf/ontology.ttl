@@ -1,4 +1,5 @@
 # Kelmarsh alarm-centred knowledge graph: ontology (Task 1 classes and properties).
+# Kelmarsh 告警知识图谱的 Task 1 本体，定义类与属性。
 #
 # Reused vocabularies (cited in README, section "RDF version"):
 #   SOSA/SSN  W3C Semantic Sensor Network Ontology, https://www.w3.org/TR/vocab-ssn/
@@ -9,9 +10,11 @@
 #   SKOS      W3C Simple Knowledge Organization System, https://www.w3.org/TR/skos-reference/
 #             - the alarm codes form a code list (skos:ConceptScheme)
 #   Dublin Core Terms - dcterms:identifier keeps the Task 1 graph id (e.g. "code:1050")
+# 复用 SOSA/SSN 表达观测与信号，复用 PROV-O 表达溯源，其余词表见 README 的 RDF 章节。
 #
 # Names in brackets [HAS_EVENT] are the relationship names of the Task 1 report and of the
 # NetworkX graph; this file states which RDF property carries each of them.
+# 方括号中的名称对应报告和 NetworkX 图的关系类型；此处声明对应的 RDF 属性。
 
 @prefix km:      <https://github.com/y2947392676/kelmarsh-wind-farm-kg/ontology#> .
 @prefix sosa:    <http://www.w3.org/ns/sosa/> .
@@ -32,6 +35,7 @@
     owl:imports <http://www.w3.org/ns/sosa/> , <http://www.w3.org/ns/prov#> .
 
 # ------------------------------------------------------------------ classes
+# 类
 
 km:Turbine a owl:Class ;
     rdfs:subClassOf sosa:FeatureOfInterest , sosa:Platform , prov:Entity ;
@@ -72,6 +76,7 @@ km:StatusCodeScheme a skos:ConceptScheme ;
     rdfs:label "Stop/Warning codes found in the 2021 Status files of Kelmarsh 1 and 6"@en .
 
 # ------------------------------------------------------------------ relationships
+# 关系
 
 km:hasEvent a owl:ObjectProperty ;
     rdfs:label "has event [HAS_EVENT]"@en ;
@@ -90,6 +95,7 @@ km:measuresOn a owl:ObjectProperty ;
 # [OF_SIGNAL]: an observation's signal is given by sosa:observedProperty (reused, not redefined).
 # [HAS_OBSERVATION]: the turbine of an observation is given by sosa:hasFeatureOfInterest
 #                    (observation -> turbine); km:hasObservation names the inverse direction.
+# 观测以 sosa:observedProperty 关联信号，以 sosa:hasFeatureOfInterest 关联风机；km:hasObservation 采用后一关系的反向。
 km:hasObservation a owl:ObjectProperty ;
     owl:inverseOf sosa:hasFeatureOfInterest ;
     rdfs:label "has observation [HAS_OBSERVATION]"@en ;
@@ -97,6 +103,7 @@ km:hasObservation a owl:ObjectProperty ;
     rdfs:comment "Not stored: the stored triple is the SOSA direction observation sosa:hasFeatureOfInterest turbine."@en .
 
 # ------------------------------------------------------------------ provenance
+# 溯源
 
 km:sourceFile a owl:DatatypeProperty , owl:FunctionalProperty ;
     rdfs:domain km:SourceRow ; rdfs:range xsd:string ;
@@ -120,8 +127,10 @@ km:justification a owl:DatatypeProperty ;
 #   - the Event it starts or ends at (HAS_EVENT, HAS_CODE),
 # so prov:wasDerivedFrom of that Observation/Event is also the relationship's source.
 # MEASURES_ON links come from the manual table and are reified with their own row.
+# 观测或事件的关系沿用其来源行；从观测或事件的 prov:wasDerivedFrom 可追溯该来源。
 
 # ------------------------------------------------------------------ data properties
+# 数据属性
 
 km:model a owl:DatatypeProperty ; rdfs:domain km:Turbine ; rdfs:range xsd:string .
 km:greenbyteFileId a owl:DatatypeProperty ; rdfs:domain km:Turbine ; rdfs:range xsd:string .
@@ -135,6 +144,7 @@ km:columnIndex a owl:DatatypeProperty ; rdfs:domain km:Signal ; rdfs:range xsd:n
 
 km:code a owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain km:EventCode ; rdfs:range xsd:integer .
 # the message of a code is its skos:prefLabel
+# 用 skos:prefLabel 表示事件代码的名称。
 
 km:start a owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain km:Event ; rdfs:range xsd:dateTime .
 km:end a owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain km:Event ; rdfs:range xsd:dateTime .
@@ -147,3 +157,4 @@ km:startsInScope a owl:DatatypeProperty ; rdfs:domain km:Event ; rdfs:range xsd:
 
 # Observation time and value reuse SOSA: sosa:resultTime (xsd:dateTime, UTC) and
 # sosa:hasSimpleResult (xsd:double, in the unit of the signal).
+# 观测时间和值复用 SOSA 属性，分别为 UTC 的 xsd:dateTime 和按信号单位记录的 xsd:double。

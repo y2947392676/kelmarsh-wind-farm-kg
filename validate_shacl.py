@@ -9,6 +9,12 @@ The graph is validated in parts so that memory stays small: one part with every 
 the observations, then one part per turbine and day with that day's observations and their
 source rows (plus the turbines, signals and components they point to). Every triple of the
 file is validated exactly once as data; the context copies only make sh:class checks possible.
+
+按 SHACL 形状校验 RDF 图，并额外检查标识符唯一性和实体化关系的一致性。
+
+为了控制内存，图被分块校验：一块是除观测外的所有节点，然后每台风机每天一块（当天的观测及其
+来源行，加上它们指向的风机、信号和部件）。文件中的每个三元组都恰好作为数据校验一次；
+上下文副本只是为了让 sh:class 检查能找到被指向节点的类型。
 """
 from __future__ import annotations
 
@@ -28,15 +34,20 @@ def _subject(line: str) -> str:
     return line[1:line.index(">")]
 
 
+# split_parts -> (base lines, context lines, {"Kelmarsh_6:2021-02-05": lines}).
+# Observation IRIs contain turbine and timestamp, so the turbine-day key is read from the IRI
+# text itself; a SourceRow goes to the day of the observation that cites it.
+# split_parts -> (基础部分, 上下文, {"Kelmarsh_6:2021-02-05": 各行})。观测 IRI 中含有风机和时间戳，
+# 所以直接从 IRI 文本中读出“风机-日期”键；SourceRow 归入引用它的观测所在的那一天。
 def split_parts(path=NT_EXPORT):
-    """Group the N-Triples lines: base part, context lines, and one part per turbine-day."""
+    """Group the N-Triples lines: base part, context lines, and one part per turbine-day. / 将 N-Triples 按基础部分、公用上下文和每台风机每天的数据分组。"""
     base, days, rows = [], defaultdict(list), defaultdict(list)
     row_day = {}
     with gzip.open(path, "rt", encoding="utf-8") as fh:
         for line in fh:
             s = _subject(line)
             if s.startswith(KD + "obs/"):
-                key = s[len(KD) + 4:].rsplit(":", 1)[0][:-9]      # 'Kelmarsh_6:2021-02-05'
+                key = s[len(KD) + 4:].rsplit(":", 1)[0][:-9]      # 'Kelmarsh_6:2021-02-05' / 风机和告警日期的组合键示例。
                 days[key].append(line)
                 if f" {DERIVED} " in line:
                     row_day[line.rsplit("<", 1)[1].split(">")[0]] = key
@@ -51,11 +62,16 @@ def split_parts(path=NT_EXPORT):
     ctx_rows = {l.rsplit("<", 1)[1].split(">")[0] for l in base
                 if _subject(l) in ctx_subjects and f" {DERIVED} " in l}
     # context: turbines/signals/components without their HAS_EVENT links (events are not in the day parts)
+    # 上下文包含风机、信号和部件；按日数据不含事件，因此在此省略 HAS_EVENT 边。
     context = [l for l in base if (_subject(l) in ctx_subjects and f" {HAS_EVENT} " not in l)
                or _subject(l) in ctx_rows]
     return base, context, days
 
 
+# validate_part: pyshacl on one part. inference="none": the data already states every type
+# explicitly, and no RDFS reasoning keeps the result predictable and fast.
+# validate_part：对一块数据运行 pyshacl。inference="none"：数据已显式写明所有类型，
+# 不做 RDFS 推理，结果可预期且速度快。
 def validate_part(lines, shapes, ont):
     import rdflib
     from pyshacl import validate
@@ -67,7 +83,10 @@ def validate_part(lines, shapes, ont):
 
 
 def extra_checks():
-    """Checks outside SHACL Core, as SPARQL over the whole graph (Oxigraph)."""
+    """Checks outside SHACL Core, as SPARQL over the whole graph (Oxigraph). / 通过 Oxigraph 在完整图谱上执行 SHACL Core 无法表达的检查。"""
+    # Each query counts problems; 0 is the expected answer. Uniqueness uses GROUP BY/HAVING
+    # (a self-join over 414k identifiers was far too slow).
+    # 每个查询统计问题数，期望结果都是 0。唯一性检查用 GROUP BY/HAVING（对 41.4 万个标识符做自连接太慢）。
     st = open_store()
     res = []
     q = """SELECT (COUNT(*) AS ?n) WHERE { SELECT ?id WHERE { ?x dcterms:identifier ?id }
@@ -133,6 +152,8 @@ def main():
     md += ["", f"Run time {time.time() - t0:.0f} s."]
     (CHECK_DIR / "shacl_report.md").write_text("\n".join(md), encoding="utf-8")
     print("\n".join(md))
+    # Non-zero exit when SHACL or any extra check finds a problem.
+    # SHACL 或任一额外检查发现问题时以非零退出码结束。
     if violations or any(n for _, n in extra):
         raise SystemExit(1)
 

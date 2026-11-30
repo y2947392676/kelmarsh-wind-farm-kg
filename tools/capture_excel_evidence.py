@@ -8,6 +8,8 @@ Only Excel view settings and in-memory column widths are changed. Every source
 is opened once with ReadOnly=True and closed with SaveChanges=False. No cells,
 formats, human verdicts, reports, or source files are written. The Excel pixels
 are copied unchanged; metadata is appended below the captured window.
+
+从只读 Excel 窗口截取 50 处来源行证据。需要 Windows、Microsoft Excel、pywin32、Pillow 和 PyMuPDF。
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 # Establish physical-pixel coordinates before importing GUI libraries.
+# 在导入界面库之前启用物理像素坐标。
 ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 
 import fitz
@@ -39,7 +42,7 @@ import win32process
 from PIL import Image, ImageDraw, ImageFont, ImageGrab
 
 
-ROOT = Path(__file__).resolve().parents[1]   # repository root (this script is in tools/)
+ROOT = Path(__file__).resolve().parents[1]   # repository root (this script is in tools/) / 从 tools/ 下的当前脚本定位仓库根目录。
 SAMPLE = ROOT / "output/checks/fact_verification_sample.csv"
 RAW = ROOT / "raw_data/Kelmarsh_SCADA_2021_4456"
 OUTPUT = ROOT / "output/checks/manual_evidence"
@@ -125,6 +128,7 @@ def preserve_rendered_text_version() -> dict[str, str]:
     hashes = {path.name: sha256(path) for path in previous}
     # Check both resolved targets before moving any file. No directory is moved
     # recursively, and no existing archive file is overwritten or deleted.
+    # 移动文件前解析并检查两个目标路径；保留现有档案文件，且逐个移动文件。
     for path in previous:
         if path.resolve().parent != OUTPUT.resolve():
             raise RuntimeError("Evidence source is outside the output directory")
@@ -137,7 +141,7 @@ def preserve_rendered_text_version() -> dict[str, str]:
 
 
 class CancelExcelDialogs:
-    """Watch only this Excel process and choose non-saving dialog actions."""
+    """Watch only this Excel process and choose non-saving dialog actions. / 仅监视当前 Excel 进程，并在弹窗中选择避免保存的操作。"""
 
     def __init__(self, pid: int):
         self.pid = pid
@@ -195,6 +199,7 @@ class CancelExcelDialogs:
                     print("DIALOG_CANCELLED " + json.dumps(event, ensure_ascii=True), flush=True)
             except win32gui.error:
                 # A dialog can disappear between enumeration and inspection.
+                # 枚举后弹窗可能已关闭。
                 continue
 
 
@@ -247,7 +252,7 @@ def append_caption(screenshot: Image.Image, index: int, row: dict, active: str) 
     line_height = 32
     footer_height = len(lines) * line_height + 34
     combined = Image.new("RGB", (screenshot.width, screenshot.height + footer_height), "white")
-    combined.paste(screenshot, (0, 0))  # This region is never annotated or repainted.
+    combined.paste(screenshot, (0, 0))  # This region is never annotated or repainted. / 截图的这部分保持原始像素。
     draw = ImageDraw.Draw(combined)
     for number, line in enumerate(lines):
         draw.text((24, screenshot.height + 15 + number * line_height), line, fill="black", font=font)
@@ -270,6 +275,7 @@ def setup_view(app, workbook, manual: bool):
     window.SplitColumn = 0
     # Goto(..., Scroll=True) would move B11 to the viewport's top left and
     # freeze rows 11-20 / column B instead of source rows 1-10 / column A.
+    # Scroll=True 会把 B11 滚到视口左上角，从而冻结错误的行列。
     app.Goto(sheet.Range("B2" if manual else "B11"), False)
     window.ScrollRow = 1
     window.ScrollColumn = 1
@@ -280,6 +286,7 @@ def setup_view(app, workbook, manual: bool):
     if manual:
         # Keep the complete B/C/E selection inside the grid even when an Excel
         # add-in task pane is visible; long justification text is in the formula bar.
+        # 即使 Excel 显示加载项窗格，也让 B、C、E 列的选区完整可见；长说明显示在编辑栏。
         widths = {2: 50, 3: 35, 4: 20, 5: 22}
     elif workbook.Name.startswith("Status_"):
         widths = {2: 27, 3: 16, 4: 23, 5: 13, 6: 67}
@@ -314,6 +321,7 @@ def position_fact(app, sheet, window, row: dict) -> tuple[list[int], int, str]:
     sheet.Range(active).Activate()
     # Both non-frozen panes start on the cited physical source line. Column A
     # stays visible; the selected measurement is the first scrolling column.
+    # 两个滚动窗格从引用的实际来源行开始；A 列保持可见，选中的测量列是首个滚动列。
     window.ScrollRow = number
     window.ScrollColumn = max(2, active_column) if relationship == "HAS_OBSERVATION" else 2
     if not window.FreezePanes or int(window.SplitColumn) != 1:
@@ -348,6 +356,7 @@ def record_capture(app, sheet, window, index, row, source_lines):
     path = OUTPUT / f"fact_{index:02d}.png"
     combined.save(path)
     # Verify that the saved screenshot region is pixel-for-pixel unchanged.
+    # 逐像素核对截图区域与原始内容一致。
     with Image.open(path) as saved:
         original_region = saved.crop((0, 0, screenshot.width, screenshot.height)).convert("RGB")
         if hashlib.sha256(original_region.tobytes()).hexdigest() != pixels_hash:
@@ -410,6 +419,7 @@ def assemble_pdf():
             width, height = image.size
         # One genuine screenshot per page, embedded losslessly. The page aspect
         # ratio follows the screenshot plus its external metadata strip.
+        # 每页无损嵌入一张实拍截图，按截图及外部元数据条确定页面比例。
         page_width = 1100
         page = pdf.new_page(width=page_width, height=page_width * height / width)
         page.insert_image(page.rect, filename=str(path))
@@ -498,6 +508,7 @@ def main():
         if app is not None:
             # This private Excel instance is never used for the user's workbooks.
             # Any workbook still present after an error is closed without saving.
+            # 独立 Excel 实例只用于证据采集；发生错误时关闭残留工作簿并放弃保存。
             try:
                 for number in range(int(app.Workbooks.Count), 0, -1):
                     app.Workbooks(number).Close(SaveChanges=False)

@@ -2,6 +2,8 @@
 
 Usage:  python tools/make_pdf.py
 (The side-by-side English | Chinese version is made by make_bilingual_pdf.py.)
+
+通过无界面的 Edge 或 Chrome 将 Markdown 输出为 A4 黑白 PDF；并排双语版由单独脚本生成。
 """
 import html
 import re
@@ -9,15 +11,16 @@ import shutil
 import subprocess
 from pathlib import Path
 
-import fitz  # PyMuPDF, only to read back page numbers for the contents
+import fitz  # PyMuPDF, only to read back page numbers for the contents / 用 PyMuPDF 读取目录所需的页码。
 import markdown
 
-ROOT = Path(__file__).resolve().parents[1]   # repository root (this script is in tools/)
+ROOT = Path(__file__).resolve().parents[1]   # repository root (this script is in tools/) / 从 tools/ 下的当前脚本定位仓库根目录。
 SRC, HTML, PDF = ROOT / "TASK1_REPORT.md", ROOT / "TASK1_REPORT.html", ROOT / "TASK1_REPORT.pdf"
 
 # Layout after SPbPU / GOST 7.32 practice: margins 20/15/20/30 mm, justified text with 1 cm
 # first-line indent, numbered headings, "Table N –" captions above tables, "Figure N –" below
 # figures, page numbers at the bottom centre.
+# 根据 SPbPU 和 GOST 7.32 的排版惯例设置页边距、缩进、标题、图表题注和页码。
 CSS = """
 @page { size: A4; margin: 20mm 15mm 20mm 30mm;
         @bottom-center { content: counter(page); font-family: "Times New Roman", serif; font-size: 10pt; } }
@@ -55,6 +58,7 @@ def print_pdf(html: Path, pdf: Path):
     # the browser's own console messages (UTF-8, shown garbled in a GBK console) are hidden
     # unless printing fails
     # --generate-pdf-document-outline turns the headings into PDF bookmarks (side panel)
+    # 打印失败时才显示浏览器日志；使用文档大纲选项将标题写入 PDF 书签。
     r = subprocess.run([browser, "--headless", "--disable-gpu", "--no-pdf-header-footer",
                         "--generate-pdf-document-outline",
                         f"--print-to-pdf={pdf}", html.as_uri()], capture_output=True, timeout=120)
@@ -76,13 +80,13 @@ TOC_CSS = """
 
 
 def headings(md: str) -> list[tuple[int, str]]:
-    """(level, text) of every ## and ### heading, in order."""
+    """(level, text) of every ## and ### heading, in order. / 按文档顺序返回二、三级 Markdown 标题的级别和内容。"""
     return [(len(m.group(1)), m.group(2).strip())
             for m in re.finditer(r"^(#{2,3}) (.+)$", md, flags=re.M)]
 
 
 def toc_html(heads, pages, title, prefix="h") -> str:
-    """Contents list; every entry links to the heading anchor <prefix>-<n> (clickable in the PDF)."""
+    """Contents list; every entry links to the heading anchor <prefix>-<n> (clickable in the PDF). / 生成可点击的 PDF 目录，每条链接指向对应标题锚点。"""
     rows = "".join(f"<a class='tl l{lvl}' href='#{prefix}-{i}'><span>{html.escape(t)}</span>"
                    f"<span class='dots'></span><span>{pg}</span></a>"
                    for i, ((lvl, t), pg) in enumerate(zip(heads, pages), start=1))
@@ -90,7 +94,7 @@ def toc_html(heads, pages, title, prefix="h") -> str:
 
 
 def anchor_headings(html_text: str, prefix="h", start=1) -> tuple[str, int]:
-    """Give every <h2>/<h3> an id <prefix>-<n>, numbered in document order like headings()."""
+    """Give every <h2>/<h3> an id <prefix>-<n>, numbered in document order like headings(). / 按 headings() 的文档顺序为二、三级标题设置 ID。"""
     n = start - 1
 
     def tag(m):
@@ -101,7 +105,7 @@ def anchor_headings(html_text: str, prefix="h", start=1) -> tuple[str, int]:
 
 
 def heading_pages(pdf: Path, heads) -> list[int]:
-    """Page of each heading: its second occurrence in the PDF text (the first is the contents)."""
+    """Page of each heading: its second occurrence in the PDF text (the first is the contents). / 标题第二次出现在 PDF 中的页码即正文页码，第一次出现在目录。"""
     norm = lambda s: re.sub(r"\s+", "", s)
     doc = fitz.open(pdf)
     texts = [norm(p.get_text()) for p in doc]
@@ -122,7 +126,7 @@ def heading_pages(pdf: Path, heads) -> list[int]:
 
 
 def build_with_contents(render, heads, pdf: Path, html_path: Path):
-    """render(pages) -> html text. Re-render until the contents page numbers are stable."""
+    """render(pages) -> html text. Re-render until the contents page numbers are stable. / 反复渲染，直到目录中的页码稳定。"""
     pages = ["–"] * len(heads)
     for _ in range(4):
         html_path.write_text(render(pages), encoding="utf-8")

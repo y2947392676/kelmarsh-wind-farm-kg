@@ -8,6 +8,15 @@ Output: output/results/sparql/*.csv, output/results/sparql/results.md
 
 Cross-check: every SPARQL answer is compared with the answer of the NetworkX queries in
 queries.py on the same graph (same rows, same values, same source lines).
+
+在 RDF 图上执行 Q1 至 Q3。支持带参数的单独查询，也可运行预设示例、保存结果并交叉核对。
+
+Flow of one query: load_query fills the VALUES line of rdf/queries/<q>.rq -> select runs it in the
+Oxigraph store -> rows become a DataFrame -> xsd:dateTime values are turned back into the
+Greenbyte text "YYYY-MM-DD hh:mm:ss" so the table matches queries.py and the CSV exactly.
+一次查询的流程：load_query 填好 rdf/queries/<q>.rq 中的 VALUES 行 -> select 在 Oxigraph 中执行
+-> 结果行转为 DataFrame -> xsd:dateTime 再转回 Greenbyte 文本 "YYYY-MM-DD hh:mm:ss"，
+使表格与 queries.py 和原始 CSV 完全一致。
 """
 from __future__ import annotations
 
@@ -23,10 +32,18 @@ from kg_rdf import NT_EXPORT, from_xsd_datetime, load_query, open_store, select
 RES_DIR = OUT_DIR / "results" / "sparql"
 
 
+# _dt: Greenbyte text -> (lexical form, datatype) tuple; sparql_literal turns it into
+# "2021-02-05T08:33:07Z"^^xsd:dateTime. The "Z" says UTC, as in the file header.
+# _dt：Greenbyte 文本 -> (字面形式, 数据类型) 元组；sparql_literal 再把它变成
+# "2021-02-05T08:33:07Z"^^xsd:dateTime。“Z”表示 UTC，与文件头一致。
 def _dt(s: str):
     return (s.replace(" ", "T") + "Z", "dateTime")
 
 
+# sq1/sq2/sq3 return the result table and the exact SPARQL text that was run (the web app shows
+# that text next to the result, so the answer can be reproduced in any SPARQL tool).
+# sq1/sq2/sq3 返回结果表以及实际执行的 SPARQL 文本（网页会把文本显示在结果旁边，
+# 任何 SPARQL 工具都能复现这个答案）。
 def sq1(store, turbine=6, day="2021-02-05", component="gearbox"):
     q = load_query("q1", turbineId=f"turbine:Kelmarsh_{turbine}", day=day,
                    componentId=f"component:{component}")
@@ -42,30 +59,51 @@ def sq2(store, code=1050):
     if len(df):
         for c in ("start", "end"):
             df[c] = df[c].map(from_xsd_datetime)
+    # A second, small query gives the count per turbine including turbines with 0 events
+    # (an OPTIONAL + COUNT in q2_counts.rq), which the row list alone cannot show.
+    # 第二个小查询给出每台风机的次数，包括 0 次的风机（q2_counts.rq 中用 OPTIONAL + COUNT），
+    # 只看结果行是看不出 0 次的。
     counts = select(store, load_query("q2_counts", code=code))
     return df, q, counts
 
 
 def events_at(store, turbine: int, event_start: str) -> list[dict]:
-    """Alarms of a turbine that start at event_start ('YYYY-MM-DD hh:mm:ss'), by source line."""
+    """Alarms of a turbine that start at event_start ('YYYY-MM-DD hh:mm:ss'), by source line. / 按来源行号列出指定风机在给定开始时间启动的告警。"""
     return select(store, load_query("q3_events", turbineId=f"turbine:Kelmarsh_{turbine}",
                                     eventStart=_dt(event_start)))
 
 
 def sq3(store, turbine=6, event_start="2021-02-05 08:33:07", before_min=60, after_min=30, event_id=None):
     """Q3 for one alarm. The alarm is given by its event id; if only turbine and start time are
-    given, the first alarm with that start (lowest source line, as in queries.py) is used."""
+    given, the first alarm with that start (lowest source line, as in queries.py) is used.
+
+    对单个告警运行 Q3。优先按事件 ID 匹配；只给风机和开始时间时取来源行号最小的告警。
+    """
+    # Without an id, resolve turbine + start time to an id first (q3_events.rq, ordered by source
+    # line), so the main query q3.rq always works on exactly one alarm. If nothing starts at that
+    # time, empty tables and an empty query text are returned.
+    # 没有给 ID 时，先用 q3_events.rq 把 风机 + 开始时间 解析成 ID（按来源行排序），保证主查询
+    # q3.rq 始终只针对一条告警。该时刻没有告警时返回空表和空查询文本。
     if event_id is None:
         at = events_at(store, turbine, event_start)
         if not at:
             empty = pd.DataFrame()
             return empty, "", empty
         event_id = at[0]["event_id"]
+    # Window sizes are passed as xsd:dayTimeDuration ("PT60M") so the FILTER in q3.rq can do
+    # real date arithmetic (?eventStart - ?before) instead of comparing strings.
+    # 时间窗以 xsd:dayTimeDuration（"PT60M"）传入，q3.rq 中的 FILTER 可以做真正的时间运算
+    # （?eventStart - ?before），而不是比较字符串。
     q = load_query("q3", event_id=event_id,
                    before=(f"PT{before_min}M", "dayTimeDuration"), after=(f"PT{after_min}M", "dayTimeDuration"))
     long = pd.DataFrame(select(store, q))
     if not len(long):
         return long, q, long
+    # Same reshaping as queries.q3: long (one row per value) -> wide (one column per signal), with
+    # the SCADA line per timestamp in front. The long table is returned too (it has the event
+    # fields used for the note).
+    # 与 queries.q3 相同的变形：长表（每个值一行）-> 宽表（每个信号一列），前面加上每个时刻的
+    # SCADA 行号。同时返回长表（其中含有用于说明文字的事件字段）。
     long["time"] = long["time"].map(from_xsd_datetime)
     long["signal"] = long["signal"] + " (" + long["unit"] + ")"
     wide = long.pivot(index="time", columns="signal", values="value").sort_index()
@@ -74,7 +112,7 @@ def sq3(store, turbine=6, event_start="2021-02-05 08:33:07", before_min=60, afte
 
 
 def _same(a: pd.DataFrame, b: pd.DataFrame, keys: list[str]) -> str | None:
-    """None if both tables hold the same rows (order ignored), else a short reason."""
+    """None if both tables hold the same rows (order ignored), else a short reason. / 忽略行顺序后两表内容相同则返回 None，否则返回简短的差异原因。"""
     if len(a) != len(b):
         return f"{len(a)} rows vs {len(b)} rows"
     if set(a.columns) != set(b.columns):
@@ -92,7 +130,14 @@ def _same(a: pd.DataFrame, b: pd.DataFrame, keys: list[str]) -> str | None:
 
 
 def cross_check(G, store) -> list[tuple[str, str]]:
-    """Run each planned example with both implementations and compare."""
+    """Run each planned example with both implementations and compare. / 用两套实现运行预设示例并比较结果。"""
+    # Two independent implementations (graph traversal in Python, SPARQL over RDF) must give the
+    # same rows, values and source lines; this is the evidence that the RDF export lost nothing
+    # and that the SPARQL queries mean the same as the original ones. The examples include the
+    # same-second case (08:40:36) to prove the event-id selection agrees.
+    # 两套独立实现（Python 图遍历、RDF 上的 SPARQL）必须给出相同的行、数值和来源行；这证明 RDF
+    # 导出没有丢失信息，SPARQL 查询与原查询含义相同。示例包含同一秒告警（08:40:36），
+    # 以验证按事件 ID 选择的结果一致。
     import queries as nxq
     out = []
     for name, sparql_fn, nx_fn, kwargs, keys in [
@@ -112,6 +157,10 @@ def cross_check(G, store) -> list[tuple[str, str]]:
     return out
 
 
+# run_all: export the RDF if needed, run the planned examples, save CSV + results.md, run the
+# cross-check, and exit with code 1 if any example differs (so a script or CI notices).
+# run_all：必要时先导出 RDF，运行预设示例，保存 CSV 和 results.md，再做交叉核对；任何示例不一致
+# 都以退出码 1 结束（脚本或 CI 能发现）。
 def run_all():
     t0 = time.time()
     if not NT_EXPORT.exists():

@@ -1,6 +1,7 @@
 # Q2. When did each turbine report a given alarm code?
 # Example: code 1050 ("Drivetrain oscillations").
 # Path (2 relationships): Turbine -km:hasEvent-> Event -km:hasCode-> EventCode
+# Q2 沿风机、事件和事件代码查找指定代码的报告时间，示例使用代码 1050。
 PREFIX km:      <https://github.com/y2947392676/kelmarsh-wind-farm-kg/ontology#>
 PREFIX prov:    <http://www.w3.org/ns/prov#>
 PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
@@ -9,6 +10,7 @@ PREFIX rdfs:    <http://www.w3.org/2000/01/rdf-schema#>
 
 SELECT ?turbine ?event_id ?status ?start ?end ?duration ?code ?message ?source_file ?source_line
 WHERE {
+# Query parameters / 查询参数
   VALUES (?code) { (1050) }  # parameters
   ?c a km:EventCode ;
      km:code ?code ;
