@@ -2,7 +2,7 @@
 
 # Task 1 Report. Initial Knowledge Graph from Structured Records
 
-<p class="sub">Project: Alarm-Centred Knowledge Graph for the Kelmarsh Wind Farm<br>Student: Wu Haoyang</p>
+<p class="sub">Project: Alarm-Centred Knowledge Graph for the Kelmarsh Wind Farm<br>Student: Wu Haoyang<br>Code, data and graph: <a href="https://github.com/y2947392676/kelmarsh-wind-farm-kg">github.com/y2947392676/kelmarsh-wind-farm-kg</a> (tag <code>task1-final</code>)<br>Web application: <a href="https://github.com/y2947392676/kelmarsh-kg-web">github.com/y2947392676/kelmarsh-kg-web</a></p>
 
 <!-- contents -->
 

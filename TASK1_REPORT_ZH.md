@@ -2,7 +2,7 @@
 
 # 任务 1 报告：基于结构化记录的初始知识图谱
 
-<p class="sub">项目：以报警为中心的 Kelmarsh 风电场知识图谱<br>学生：Wu Haoyang</p>
+<p class="sub">项目：以报警为中心的 Kelmarsh 风电场知识图谱<br>学生：Wu Haoyang<br>代码、数据与图谱：<a href="https://github.com/y2947392676/kelmarsh-wind-farm-kg">github.com/y2947392676/kelmarsh-wind-farm-kg</a>（标签 <code>task1-final</code>）<br>网页应用：<a href="https://github.com/y2947392676/kelmarsh-kg-web">github.com/y2947392676/kelmarsh-kg-web</a></p>
 
 <!-- contents -->
 
