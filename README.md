@@ -15,6 +15,7 @@ measurements were recorded around an alarm and on which part of the turbine they
 | Tests | `tests/` (`python -m pytest -q`) |
 | Report and manual-check tools (not needed to rebuild the graph) | `tools/` |
 | Web front end for this graph (pages, query forms, evidence panel) | separate repository [kelmarsh-kg-web](https://github.com/y2947392676/kelmarsh-kg-web) |
+| Submitted version | tag `task1-final` in this repository and in kelmarsh-kg-web; the web footer shows the commit and the SHA-256 of `output/rdf/kelmarsh_task1.nt.gz` it reads |
 
 ## Quick start (no raw data needed)
 
@@ -142,6 +143,8 @@ GraphDB, can load `output/rdf/kelmarsh_task1.nt.gz` and `rdf/ontology.ttl`).
 | `rdf/ontology.ttl` | Ontology (OWL): 7 classes, relationships, properties, alignment to reused vocabularies |
 | `rdf/shapes.ttl` | SHACL shapes: required properties, datatypes, allowed relationship targets, one source row per node |
 | `rdf/queries/q1.rq`, `q2.rq`, `q2_counts.rq`, `q3.rq` | Q1–Q3 as complete SPARQL queries (example parameters in one `VALUES` line) |
+| `rdf/queries/q3_events.rq`, `q3_window_events.rq` | Q3 helpers: alarms starting in the same second; alarms of the same turbine overlapping the Q3 window |
+| `data/dataset_meta.json` | Time convention of the SCADA rows: UTC, 10 minutes, stamp = interval start (an assumption inferred from the data, tested in `checks.py`) |
 | `output/rdf/kelmarsh_task1.nt.gz` | The graph as RDF (N-Triples, gzip): 3,001,601 triples, byte-identical on every export |
 | `output/rdf/sample.ttl` | Readable Turtle extract: all nodes except observations, plus the 13 observations of Kelmarsh 6 SCADA line 5102 |
 
@@ -223,46 +226,42 @@ python sparql_queries.py q3 --event-id event:Kelmarsh_6:L864
   - Q2: events of code 1050. Path: Turbine → Event → EventCode. Kelmarsh 6 has 10 Warning events, starting
     08:33:07 to 08:46:16; Kelmarsh 1 has none.
   - Q3: all 13 channels from 60 min before to 30 min after the Kelmarsh 6 alarm at 2021-02-05 08:33:07.
+    The alarm falls in the row stamped 08:30 (line 5102, [08:30, 08:40) UTC under the interval-start
+    assumption). The window overlaps 16 Stop/Warning alarms of Kelmarsh 6, 10 of them code 1050
+    (`q3_window_events.rq`; order and overlap only, not cause).
 
 ## 7. Limitations
 
 - Alarm and sensor readings are related in time only; the data contain no repairs or confirmed root
   causes, and all turbines share one model and owner.
-- Greenbyte 10-minute timestamps are used as exported (UTC); the window in Q3 compares them
-  directly with alarm start times.
+- The data set does not state which end of the 10-minute interval a SCADA timestamp marks. Rows are
+  read as [t, t + 10 min) UTC (`data/dataset_meta.json`). This is inferred from the data: of 137 Stop
+  events with a running rotor, 118 already show the speed drop in the row stamped at the start of the
+  stop's interval (`output/checks/check_report.md`).
 - Signal ids are derived from SCADA column names. The signal-mapping CSV (manufacturer names,
   numeric ids) and the static turbine CSV (aliases such as KWF6 / SEN 93425) are not used in this build.
 - Q1 depends on the manual starter table; automatic Signal→Component linking is Task 2.
 
 ## 8. Use of LLMs
 
-| Tool | Model / version | Date | Role |
-|---|---|---|---|
-| Claude Code (Claude desktop app, Code tab) | Claude Opus 5.5 (`claude-opus-5-5`); app version not recorded | 2026-11-15, 2026-11-16 | Wrote `build.py`, `checks.py`, `queries.py`, `make_figures.py`, `make_pdf.py` and the manual table draft; drafted README and report |
-| Claude Code (Claude desktop app, Code tab) | Claude Opus 5.5 (`claude-opus-5-5`) | 2026-11-30 | Wrote the RDF version (`rdf/`, `kg_rdf.py`, `export_rdf.py`, `validate_shacl.py`, `sparql_queries.py`, `tests/`) and moved the report tools to `tools/`. Checked by the round trip, SHACL and the SPARQL/NetworkX comparison above |
-| ChatGPT / Codex | model and version not recorded | 2026-11-16 | Reviewed the code and report against Task.pdf. Found the `requirements.txt` error, the Q1/Q3 "not loaded" bug and wording problems; these were then fixed |
+Claude Code assisted with implementation and writing. ChatGPT and Codex assisted with review and revision.
+The author defined the scope, selected the data and manually verified 50 sampled facts against the source files.
+The graph and query results can be reproduced from the cited data and the manual mapping table without model calls.
 
-**Settings.** Default tool settings. No temperature or other sampling parameter was set by the author.
+<details>
+<summary>Course reproducibility record</summary>
 
-**Example prompts** (actual prompts, translated from Chinese):
+- **Tools and dates.** Claude Code with Claude Opus 5.5 (`claude-opus-5-5`) on 2026-11-15, 2026-11-16,
+  2026-11-30 and 2026-12-01. On 2026-11-30 and 2026-12-01 it also wrote the English/Chinese code comments,
+  a research note on comparable systems, the time-convention check (`data/dataset_meta.json`,
+  `checks.py`) and the Q3 window-alarm query (`q3_window_events.rq`). ChatGPT/Codex assisted with review and revision on 2026-11-16 and 2026-11-30.
+  Application versions and the ChatGPT/Codex model versions were not recorded in the project log.
+  The tools used default settings.
+- **Example prompts** (translated from Chinese). “This is my data: `Kelmarsh_SCADA_2021_4456.zip`.”
+  “Don't write the Task 2 parts yet; write the Task 1 material first.”
+- **Verification.** Rebuild and integrity checks ran against the source files. The query outputs were checked
+  against Status line 842 and SCADA line 5102. The RDF export was checked by round-trip, SHACL validation
+  and comparison of SPARQL and NetworkX results. The 50 manual verdicts are in
+  [the fact sample](output/checks/fact_verification_sample.csv).
 
-- "This is my data: `Kelmarsh_SCADA_2021_4456.zip`". The task was to build the Task 1 graph
-  within the scope of the proposal.
-- "Don't write the Task 2 parts yet; write the Task 1 material first."
-- "Check the report and code against the five Task 1 requirements and list what is missing.
-  Use the numbers in `output/` and do not change them." (review prompt drafted for ChatGPT;
-  the exact text the author sent was not recorded)
-
-**Checking model output.** Each step was checked as follows:
-
-- Code ran on the raw files; `checks.py` must report 0 problems.
-- Q2 and Q3 results were compared with the Status and SCADA lines cited in the proposal
-  (lines 842 and 5102).
-- 50 sampled facts were re-read from their source lines.
-
-**What the models did not do.**
-
-- No model created graph facts. The graph is rebuilt from the CSV files without any model
-  call.
-- The `human_verdict` column is filled in by the author, not by a model. The author made each
-  verdict by opening the cited cell in the original CSV file.
+</details>

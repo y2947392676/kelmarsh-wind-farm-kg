@@ -287,7 +287,7 @@ Each question is run with one command of `queries.py`. The answer is saved as a 
 | 08:50 | 5104 | 5.57 | 0.01 | 6.47 | -1.19 | 3.44 |
 | 09:00 | 5105 | 3.62 | 0.00 | 4.65 | -1.10 | 3.01 |
 
-**What it shows.** Around the alarm, drive train acceleration roughly doubled, from 3.22 mm/ss at 08:00 (line 5099) to 6.24 at 08:30 (line 5102). At the same time the rotor slowed from about 9 RPM to 0.01 RPM at 08:50 (line 5104) and power fell to slightly below zero, while wind speed stayed between 2.91 and 4.10 m/s (Figure 6). These values occur at the same time as the alarm; they do not prove what caused it.
+**What it shows.** Around the alarm, drive train acceleration roughly doubled, from 3.22 mm/ss at 08:00 (line 5099) to 6.24 at 08:30 (line 5102). At the same time the rotor slowed from about 9 RPM to 0.01 RPM at 08:50 (line 5104) and power fell to slightly below zero, while wind speed stayed between 2.91 and 4.10 m/s (Figure 6). These values occur at the same time as the alarm; they do not prove what caused it. Under the interval-start reading of the 10-minute stamps (Section 6.4), the alarm at 08:33:07 falls in the row stamped 08:30 (line 5102), which covers 08:30–08:40. The same window overlaps 16 Stop/Warning alarms of Kelmarsh 6 (`rdf/queries/q3_window_events.rq`): two converter warnings 3265 (lines 831 and 833), a grid-error stop 3570 at 08:27:06 (line 834), the ten 1050 warnings, the stops 1070 (line 856) and 3570 (line 864, in the same second as the 1050 warning on line 863), and the stop 1055 at 08:46:16 (line 874), which lasted until 2021-02-08 13:56:12. These records give the order and overlap of the alarms, not their cause.
 
 ![Q3 window](figures/q3_window.png)
 
@@ -295,7 +295,7 @@ Each question is run with one command of `queries.py`. The answer is saved as a 
 
 ### 6.4 Limitations
 
-The link between an alarm and a sensor change is a time association; the data contain no repair records and no confirmed root causes. SCADA timestamps are the exported 10-minute stamps (UTC), so an alarm at 08:33 is compared with the rows stamped 08:30 and 08:40. Only alarm days that start in 2021 are loaded; for any other day, Q1 and Q3 answer “not loaded” instead of reporting missing values, including the day of the one event per turbine that started in 2020. Signal → component links cover only the 13 selected signals and were made by hand. Signal identifiers come from SCADA column names; the data set's signal-mapping file and static turbine file (manufacturer signal names, turbine aliases such as KWF6) are not yet included. Both turbines are the same model (Senvion MM92) with the same owner, so questions comparing manufacturers, models or companies cannot be answered from these data.
+The link between an alarm and a sensor change is a time association; the data contain no repair records and no confirmed root causes. The data set does not say which end of the 10-minute interval a SCADA timestamp marks. This project reads a row stamped t as the interval [t, t + 10 min) UTC (`data/dataset_meta.json`). This is an assumption inferred from the data, not a statement of the publisher: of 137 Stop events with a running rotor before them, 118 already show the rotor-speed drop in the row stamped at the start of the stop's interval, and the other 19 stop late in their interval (`output/checks/check_report.md`). Under this reading the alarm at 08:33 falls in the row stamped 08:30. Only alarm days that start in 2021 are loaded; for any other day, Q1 and Q3 answer “not loaded” instead of reporting missing values, including the day of the one event per turbine that started in 2020. Signal → component links cover only the 13 selected signals and were made by hand. Signal identifiers come from SCADA column names; the data set's signal-mapping file and static turbine file (manufacturer signal names, turbine aliases such as KWF6) are not yet included. Both turbines are the same model (Senvion MM92) with the same owner, so questions comparing manufacturers, models or companies cannot be answered from these data.
 
 ## 7 Conclusion
 
@@ -303,6 +303,10 @@ The link between an alarm and a sensor change is a time association; the data co
 2. Missing values, duplicates, repeated imports and out-of-schema records are handled and logged; the integrity checks report 0 problems, and a rebuild gives an identical graph.
 3. Fifty sampled facts match their source lines in the automatic comparison and in the manual check by the author in the original files (50 of 50 correct).
 4. Three planned questions are answered by runnable queries with saved results; Q1 follows three domain relationships.
+
+## 8 Use of AI tools
+
+Claude Code assisted with implementation and writing. ChatGPT and Codex assisted with review and revision. The author defined the scope, selected the data and manually verified the 50 sampled facts. The graph can be rebuilt from the cited CSV files and the manual mapping table without model calls. Tool details and validation steps are in the [project README](https://github.com/y2947392676/kelmarsh-wind-farm-kg#8-use-of-llms).
 
 ## References
 
